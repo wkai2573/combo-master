@@ -35,6 +35,8 @@ jobs:
 
       - name: Build
         run: bun run build
+        env:
+          VITE_CARD_EDITOR_URL: ${{ vars.CARD_EDITOR_URL }}
 
       # 戰績伺服器先上線並通過唯讀檢查，才發布遊戲（見 docs/adr/0005-global-cloud-records.md）
       - name: Deploy records server
@@ -75,3 +77,13 @@ jobs:
             git pull --rebase
           done
           exit 1
+
+      - name: Build card editor
+        if: vars.CARD_EDITOR_URL != ''
+        run: bun run build:card-editor
+
+      - name: Deploy card editor
+        if: vars.CARD_EDITOR_URL != ''
+        run: bun run server:card-editor:deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CARD_EDITOR_API_TOKEN }}

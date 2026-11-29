@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { fieldLabels, orderLists, type Draft, type Field, type OrderList } from '../data/cardTableDraft';
+import { cardTable } from '../data/cardTableData';
+import { fieldLabels, orderLists, parseDiff, realignDraft, type Draft, type Field, type OrderList } from '../data/cardTableDraft';
 import type { Choice, DraftConflict } from '../data/cardTableSync';
-import { changeDescription, editorLogin, localDraftSummary, useCardCloud } from './useCardCloud';
+import { changeDescription, editorLogin, localDraftSummary, publicCardTable, useCardCloud } from './useCardCloud';
 
 type Cloud = ReturnType<typeof useCardCloud>;
 const canApply = (change: DraftConflict) => !!change.mine && typeof change.mine === 'object' && 'field' in change.mine;
@@ -17,6 +18,7 @@ function Change({ item }: { item: DraftConflict }) {
 export function CloudDraftPanel({ cloud, legacy }: { cloud: Cloud; legacy: Draft }) {
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [preview, setPreview] = useState(false);
+  const [draftFile, setDraftFile] = useState<{ name: string; draft: Draft; invalidated: number }>();
   const [imported, setImported] = useState(false);
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState<Awaited<ReturnType<Cloud['history']>>>();
@@ -43,7 +45,21 @@ export function CloudDraftPanel({ cloud, legacy }: { cloud: Cloud; legacy: Draft
     try { return localStorage.getItem('combo-master:card-table-imported:' + cloud.state?.actor) === '1'; } catch { return false; }
   })();
   const legacyChanges = localDraftSummary(legacy);
+  const fileChanges = draftFile ? localDraftSummary(draftFile.draft) : [];
   const ready = !cloud.pending && !cloud.failure && !restoring;
+
+  async function previewFile(file: File) {
+    setDraftFile(undefined);
+    setMessage('');
+    try {
+      if (file.size > 280_000) throw new Error('差異檔超出共編草稿的容量。');
+      const diff = parseDiff(JSON.parse(await file.text()));
+      const { draft, invalidated } = realignDraft(cardTable, diff);
+      setDraftFile({ name: file.name, draft, invalidated: invalidated.length });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '讀取差異檔失敗。');
+    }
+  }
 
   async function command(path: string, data: Record<string, unknown>) {
     try {
@@ -71,11 +87,29 @@ export function CloudDraftPanel({ cloud, legacy }: { cloud: Cloud; legacy: Draft
       {cloud.state && <span className="muted">第 {cloud.state.revision} 版</span>}
       {cloud.state && <button onClick={() => showHistory ? setShowHistory(false) : void historyPage()}>{showHistory ? '收起修改紀錄' : '修改紀錄'}</button>}
       <a href={editorLogin}>重新登入</a>
-      <a href="?">返回公開卡表</a>
+      <a href={import.meta.env.DEV ? '?' : publicCardTable}>返回公開卡表</a>
     </div>
     {cloud.failure && <p role="alert">{cloud.failure} {cloud.versionChanged && <button onClick={() => location.reload()}>重新載入</button>}</p>}
     {cloud.diskFailed && <p role="alert">瀏覽器無法保留未同步改動。連線恢復前請保持此頁開啟。</p>}
     {message && <p role="alert">{message}</p>}
+    {cloud.state && <div>
+      <label>從公開卡表匯入差異檔 <input type="file" accept=".json,application/json" disabled={!ready} onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (file) void previewFile(file);
+      }} /></label>
+      {draftFile && <div>
+        <strong>{draftFile.name}</strong>
+        {draftFile.invalidated > 0 && <p>{draftFile.invalidated} 筆改動與目前的正式卡表有衝突。以下是可帶入共用草稿的改動。</p>}
+        {fileChanges.length === 0 ? <p>沒有可匯入的改動。</p> :
+          <ul>{fileChanges.map((item) => <li key={item.key}><Change item={item} /></li>)}</ul>}
+        <button disabled={!ready || fileChanges.length === 0} onClick={() => {
+          cloud.importLegacy(draftFile.draft);
+          setDraftFile(undefined);
+        }}>匯入差異檔到共用草稿</button>
+        <button onClick={() => setDraftFile(undefined)}>取消</button>
+      </div>}
+    </div>}
     {cloud.state && !alreadyImported && legacyChanges.length > 0 && <div>
       <button disabled={!ready} onClick={() => setPreview(!preview)}>{preview ? '收起舊草稿' : '預覽並匯入舊草稿'}</button>
       {preview && <>

@@ -19,7 +19,7 @@ const commit = (git('git rev-parse --short HEAD') || 'nogit') + (git('git status
 const builtAt = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
 const editorProxy = process.env.CARD_EDITOR_PROXY;
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     {
@@ -36,8 +36,10 @@ export default defineConfig({
     } : undefined,
   },
   build: {
+    outDir: mode === 'card-editor' ? 'dist-card-editor' : 'dist',
     rolldownOptions: {
-      input: ['index.html', 'cardTable/index.html'].map((page) => fileURLToPath(new URL(page, import.meta.url))),
+      input: (mode === 'card-editor' ? ['cardTable/index.html'] : ['index.html', 'cardTable/index.html'])
+        .map((page) => fileURLToPath(new URL(page, import.meta.url))),
     },
   },
   define: {
@@ -46,4 +48,4 @@ export default defineConfig({
     __APP_BUILT_AT__: JSON.stringify(builtAt),
   },
   test: { include: ['tests/**/*.test.ts'] },
-});
+}));

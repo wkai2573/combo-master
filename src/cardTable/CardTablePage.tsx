@@ -18,7 +18,7 @@ import { SortableList } from '../ui/components/SortableList';
 import { APP_VERSION } from '../version';
 import { CardComposer } from './CardComposer';
 import { CloudDraftPanel } from './CloudDraftPanel';
-import { editorLogin, temporaryUid, useCardCloud } from './useCardCloud';
+import { publicEditorLogin, temporaryUid, useCardCloud } from './useCardCloud';
 import { temporaryNumber } from '../data/cardTableSync';
 
 const key = 'combo-master:card-table-draft';
@@ -529,8 +529,7 @@ export function CardTablePage() {
         <h1>連擊大師卡表</h1>
         <span className="muted">基準 v{APP_VERSION}</span>
         <div className="ct-actions">
-          {!editingCloud && (import.meta.env.DEV || location.pathname.startsWith('/combo-master/'))
-            && <a href={editorLogin}>登入共編</a>}
+          {!editingCloud && publicEditorLogin && <a href={publicEditorLogin}>登入共編</a>}
           <button disabled={!hasDraft || (editingCloud && cloud.pending)} onClick={() => void exportDraft()}>匯出差異檔</button>
           {hasDraft && !editingCloud && <button onClick={() => setLocal({ ...local, draft: emptyDraft(), invalidated: [] })}>清除全部草稿</button>}
           {editingCloud && cloud.state?.maintainer && (hasDraft || !!cloud.state.review.length) &&

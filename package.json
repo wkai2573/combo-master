@@ -1,11 +1,12 @@
 {
   "name": "combo-master-tcg",
   "private": true,
-  "version": "0.89.0",
+  "version": "0.89.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:card-editor": "tsc --noEmit && vite build --mode card-editor",
     "preview": "vite preview",
     "test": "vitest run",
     "data": "tsx scripts/build-data.ts",
@@ -25,12 +26,14 @@
     "server:db:migrate": "bunx wrangler@4 d1 execute combo-master-records --remote --file server/migrations/0001-events-allow-tutorial.sql --config server/wrangler.toml && bunx wrangler@4 d1 execute combo-master-records --remote --file server/migrations/0002-events-add-lesson.sql --config server/wrangler.toml",
     "server:db:migrate:0002:local": "bunx wrangler@4 d1 execute combo-master-records --local --file server/migrations/0002-events-add-lesson.sql --config server/wrangler.toml",
     "server:db:migrate:0002": "bunx wrangler@4 d1 execute combo-master-records --remote --file server/migrations/0002-events-add-lesson.sql --config server/wrangler.toml",
-    "server:db:migrate:0003:local": "bunx wrangler@4 d1 execute combo-master-records --local --file server/migrations/0003-card-editor.sql --config server/wrangler.toml",
-    "server:db:migrate:0003": "bunx wrangler@4 d1 execute combo-master-records --remote --file server/migrations/0003-card-editor.sql --config server/wrangler.toml",
+    "server:db:migrate:0003:local": "bunx wrangler@4 d1 execute combo-master-card-editor --local --file server/migrations/0003-card-editor.sql --config server/card-editor.wrangler.toml",
+    "server:db:migrate:0003": "bunx wrangler@4 d1 execute combo-master-card-editor --remote --file server/migrations/0003-card-editor.sql --config server/card-editor.wrangler.toml",
+    "server:card-editor:deploy": "bunx wrangler@4 deploy --config server/card-editor.wrangler.toml",
     "server:deploy": "bunx wrangler@4 deploy --config server/wrangler.toml",
     "server:check": "bun scripts/check-records-server.ts"
   },
   "dependencies": {
+    "jose": "6.2.18",
     "peerjs": "1.5.5",
     "react": "19.3.0",
     "react-dom": "19.3.0"

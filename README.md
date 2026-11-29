@@ -147,16 +147,22 @@ Ex 卡的名稱須以 `Ex-` 開頭，卡文須包含對應區域的離場規則�
 
 ### 卡表共編
 
-公開卡表的「登入共編」會開啟 Cloudflare Access 登入。受邀編輯者共用一份草稿。欄位改動會自動儲存，斷線時保留在瀏覽器，已開啟卡表的其他編輯者會在幾秒內看到最新草稿。兩人改到同一欄、同一份順序，或同時刪除與編輯同一筆資料時，儲存者會看到兩邊的改動並選擇採用哪一份。新增項目在雲端儲存時取得暫領編號。舊瀏覽器草稿可以先看差異再選擇匯入，關閉頁面前留在本機的未同步改動可在登入後從「找回這個瀏覽器的待同步改動」載入。
+受邀編輯者進入專屬共編網址，用 Cloudflare Access 的電子郵件驗證碼登入。欄位改動會自動儲存。離線時瀏覽器會保留改動，重新連線後補傳。同時修改同一欄、同一份順序，或同時刪除與編輯同一筆資料，後送出的人會看到兩邊的差異並選擇採用哪一份。新增項目在雲端儲存時取得暫領編號。
 
-編輯者都能查看最近 30 天的修改紀錄和匯出差異檔。維護者可以復原單次儲存或清空草稿。共編匯出會附上 `cloudRevision`，照上面的指令匯入後一併提交。其他人可以在審核期間繼續修改。正式版部署後，已套用的提案會清除，後續提案會以新的正式值作基準。若正式版另有不同改動，共編頁會列出待確認項目。
+如果草稿存在公開卡表，先在公開卡表點「匯出差異檔」，再到共編頁選擇該檔案，預覽後匯入。共編頁也可找回同一瀏覽器未同步的改動。編輯者都能查看最近 30 天的修改紀錄和匯出差異檔。維護者可復原單次儲存或清空草稿。
 
-第一次啟用正式共編時，先執行 `bun run server:db:migrate:0003`。在 Cloudflare Zero Trust 建立 Self-hosted Access 應用程式，保護 `game.tempura.page/combo-master/cardTable/editor/*`，啟用一次性驗證碼並只允許受邀信箱。在 `combo-master-records` 的 Worker 變數設定 `CARD_EDITOR_AUD` 為該應用程式的 AUD Tag，以及 `CARD_EDITOR_MAINTAINERS` 為以逗號分隔的維護者信箱。部署用的 Cloudflare token 要有 `tempura.page` 的 Workers Routes 編輯權限。設定完成後沿用 `main` 的部署流程，最後用受邀與未受邀帳號各驗證一次。 [Cloudflare Workers Access 設定](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
+共編匯出會附上 `cloudRevision`，照上面的指令匯入後一併提交。審核期間可繼續編輯。正式版發布時，已套用的提案會清除，後續提案會以新的正式值作基準。正式版另有不同改動時，共編頁會列為待確認。
 
-本機試跑時，執行 `bun run server:db:migrate:0003:local`。複製 `server/wrangler.toml` 到同目錄的本機設定檔，移除正式路由和排程，按照下方範例在 `[vars]` 加入身份設定，並在檔案最後加上 `[access.dev]`。用 `bunx wrangler@4 dev --local --config <本機設定檔>` 啟動，再設定 `CARD_EDITOR_PROXY=http://127.0.0.1:8787` 後執行 `bun run dev`。開啟本機 `/cardTable/` 並點「登入共編」。
+#### 部署共編 Worker
+
+1. `server/card-editor.wrangler.toml` 指向專用的 `combo-master-card-editor` Worker 和同名 D1 資料庫。首次部署時依序執行 `bun run server:db:migrate:0003`、`bun run build:card-editor` 和 `bun run server:card-editor:deploy`。記下 Wrangler 顯示的 `workers.dev` 網址。共編的 API 在 Access 設定就緒前會拒絕請求。
+2. 在 Cloudflare Workers & Pages 開啟此 Worker 的 Access 頁籤，保護全部流量。啟用一次性驗證碼，把政策限定於受邀信箱。將應用程式的 AUD Tag 設為 Worker 變數 `CARD_EDITOR_AUD`，團隊網域 `https://<team>.cloudflareaccess.com` 設為 `CARD_EDITOR_TEAM_DOMAIN`，逗號分隔的維護者信箱設為 `CARD_EDITOR_MAINTAINERS`。分別用受邀與未受邀的帳號驗證。 [Cloudflare Workers Access 設定](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
+3. 在 GitHub 設定 repository variable `CARD_EDITOR_URL` 為共編網址，repository secret `CLOUDFLARE_CARD_EDITOR_API_TOKEN` 為新帳戶的 Worker 部署權杖。推送到 `main` 後，現有遊戲發布流程會在公開卡表顯示「登入共編」，並把同一份卡表基準部署到共編 Worker。
+
+本機可以執行 `bun run build:card-editor`、`bun run server:db:migrate:0003:local`。如要用 Wrangler 的模擬 Access 帳號，複製 `server/card-editor.wrangler.toml` 到同目錄，移除 `[assets]` 和排程，再加入下方設定。使用 `bunx wrangler@4 dev --local --config <本機設定檔>` 啟動 Worker。設定 `CARD_EDITOR_PROXY=http://127.0.0.1:8787` 後執行 `bun run dev`，從 Vite 提供的 `/cardTable/` 點「登入共編」。
 
 ```toml
-# 加到既有的 [vars] 下
+[vars]
 CARD_EDITOR_AUD = "card-editor-local"
 CARD_EDITOR_MAINTAINERS = "editor@example.test"
 CARD_EDITOR_DEV_ORIGIN = "http://localhost:5173"

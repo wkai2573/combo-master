@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.89.1',
+    date: '2026-11-29',
+    items: [
+      { type: 'change', text: '卡表共編使用專屬網址，並可預覽及匯入公開卡表的差異檔。' },
+    ],
+  },
+  {
     version: '0.89.0',
     date: '2026-11-29',
     items: [

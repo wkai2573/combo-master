@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import worker from '../server/src/index';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import worker from '../server/src/cardEditorWorker';
 import { cardTable } from '../src/data/cardTableData';
 import { applyDiff, emptyDraft, type Draft, type Edit } from '../src/data/cardTableDraft';
 import { editorPath, rebaseDraft, temporaryNumber, type EditorState } from '../src/data/cardTableSync';
@@ -34,6 +35,31 @@ const editDef: Edit = { uid: 'A12', field: 'def', base: 6, value: 8 };
 const withEdits = (...edits: Edit[]): Draft => ({ ...emptyDraft(), edits });
 
 describe('卡表共編 HTTP', () => {
+  it('在 Worker 靜態資產路由後驗證 Access 簽章、來源與受眾', async () => {
+    const issuer = 'https://card-editor-example.cloudflareaccess.com';
+    const { privateKey, publicKey } = await generateKeyPair('RS256');
+    const key = await exportJWK(publicKey);
+    const fetchKeys = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      expect(String(url)).toBe(issuer + '/cdn-cgi/access/certs');
+      return Response.json({ keys: [{ ...key, kid: 'card-editor-key', alg: 'RS256' }] });
+    });
+    try {
+      const sign = (aud: string, expires: string) => new SignJWT({ email: maintainer })
+        .setProtectedHeader({ alg: 'RS256', kid: 'card-editor-key' })
+        .setIssuer(issuer).setAudience(aud).setSubject('member').setExpirationTime(expires).sign(privateKey);
+      const getWithToken = (token: string) => worker.fetch(new Request(origin + editorPath + '/draft', {
+        headers: { 'cf-access-jwt-assertion': token },
+      }), { ...env, CARD_EDITOR_TEAM_DOMAIN: issuer }, {});
+      const result = await getWithToken(await sign('card-table', '1h'));
+      expect(result.status).toBe(200);
+      expect(await result.json()).toMatchObject({ actor: maintainer, maintainer: true });
+      expect((await getWithToken(await sign('different-audience', '1h'))).status).toBe(403);
+      expect((await getWithToken(await sign('card-table', '-1h'))).status).toBe(403);
+    } finally {
+      fetchKeys.mockRestore();
+    }
+  });
+
   it('Cloudflare Access 身分、應用程式、來源和維護權限各自檢查', async () => {
     expect((await send('/draft', null)).status).toBe(403);
     expect((await send('/draft', editor, undefined, 'other')).status).toBe(403);
@@ -43,7 +69,7 @@ describe('卡表共編 HTTP', () => {
     expect((await apply(state, '/clear', editor)).status).toBe(403);
     expect((await apply(state, '/restore', editor, { target: 1 })).status).toBe(403);
     expect((await apply(state, '/draft', editor, { actor: maintainer })).status).toBe(409);
-    expect((await send('/login')).headers.get('location')).toBe('../?editor=1');
+    expect((await send('/login')).headers.get('location')).toBe('/cardTable/?editor=1');
   });
 
   it('兩人改動不同欄位會併存，修改同欄會保留雲端並回報差異', async () => {

@@ -1,5 +1,6 @@
 node_modules
 dist
+/dist-card-editor/
 .wrangler
 traffic-report.html
 exports

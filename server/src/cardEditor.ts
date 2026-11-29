@@ -88,8 +88,7 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
   if (!identity) return out({ error: '請先登入卡表共編。' }, 403);
   const path = url.pathname.slice(editorPath.length);
   if (path === '/login' && request.method === 'GET') {
-    const location = ['localhost', '127.0.0.1'].includes(url.hostname) ? '/cardTable/?editor=1' : '../?editor=1';
-    return new Response(null, { status: 302, headers: { location, 'cache-control': 'private, no-store' } });
+    return new Response(null, { status: 302, headers: { location: '/cardTable/?editor=1', 'cache-control': 'private, no-store' } });
   }
   const origin = request.headers.get('origin');
   const sameOrigin = origin === url.origin || (origin === devOrigin && ['localhost', '127.0.0.1'].includes(url.hostname));

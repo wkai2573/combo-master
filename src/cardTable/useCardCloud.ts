@@ -6,6 +6,17 @@ import { additionRecord, baselineKey, draftChanges, editorPath, mergeDraft, reba
 
 const storagePrefix = 'combo-master:card-table-cloud:';
 export const editorLogin = editorPath + '/login';
+export const publicCardTable = 'https://game.tempura.page/combo-master/cardTable/';
+function editorLink(configuredUrl?: string) {
+  if (configuredUrl) {
+    try {
+      const url = new URL(configuredUrl);
+      if (url.protocol === 'https:') return new URL(editorLogin, url.origin).href;
+    } catch { /* 公開卡表仍可使用本機草稿。 */ }
+  }
+  return import.meta.env.DEV ? editorLogin : undefined;
+}
+export const publicEditorLogin = editorLink(import.meta.env.VITE_CARD_EDITOR_URL);
 const millisecondsBetweenReads = 4000;
 const saveDelay = 650;
 
