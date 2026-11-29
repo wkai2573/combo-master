@@ -19,6 +19,7 @@ export interface CardTableData {
   removedCharacters?: CharacterData[];
   uids: Record<string, string>;
   uidSeq: Record<UidPrefix, number>;
+  cloudPublication?: string;
 }
 
 export const cardTable = tableJson as CardTableData;

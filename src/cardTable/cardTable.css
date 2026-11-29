@@ -32,6 +32,11 @@
 .ct-original button { padding: 2px 5px; }
 .ct-notice { margin-top: 14px; border-color: var(--accent); }
 .ct-notice button { margin-inline-start: 10px; }
+.ct-cloud .ct-actions { margin-inline-start: 0; }
+.ct-cloud fieldset { margin-block: 0.6rem; overflow-wrap: anywhere; }
+.ct-cloud fieldset label { display: block; margin-block: 0.3rem; }
+.ct-cloud details { margin-block: 0.5rem; }
+.ct-cloud li { overflow-wrap: anywhere; }
 .ct:has(.ct-sheet) { max-width: 1660px; }
 .ct-field-filters details { position: relative; }
 .ct-field-filters summary {

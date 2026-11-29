@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.89.0',
+    date: '2026-11-29',
+    items: [
+      { type: 'add', text: '受邀編輯者可以共用卡表草稿，自動同步改動並確認編輯衝突。' },
+    ],
+  },
+  {
     version: '0.88.1',
     date: '2026-11-29',
     items: [

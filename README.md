@@ -145,6 +145,27 @@ bun run assets:download assets-2026-11-27 --force
 
 Ex 卡的名稱須以 `Ex-` 開頭，卡文須包含對應區域的離場規則。匯入會檢查 `[Ex-卡名]` 引用並回報引用者。新增效果要在 `src/engine/sources/` 登記常駐區域（經驗區 `exp` 或增益區 `buff`）。增益區的 Ex 卡依卡文的「持續回合：N。」計時。
 
+### 卡表共編
+
+公開卡表的「登入共編」會開啟 Cloudflare Access 登入。受邀編輯者共用一份草稿。欄位改動會自動儲存，斷線時保留在瀏覽器，已開啟卡表的其他編輯者會在幾秒內看到最新草稿。兩人改到同一欄、同一份順序，或同時刪除與編輯同一筆資料時，儲存者會看到兩邊的改動並選擇採用哪一份。新增項目在雲端儲存時取得暫領編號。舊瀏覽器草稿可以先看差異再選擇匯入，關閉頁面前留在本機的未同步改動可在登入後從「找回這個瀏覽器的待同步改動」載入。
+
+編輯者都能查看最近 30 天的修改紀錄和匯出差異檔。維護者可以復原單次儲存或清空草稿。共編匯出會附上 `cloudRevision`，照上面的指令匯入後一併提交。其他人可以在審核期間繼續修改。正式版部署後，已套用的提案會清除，後續提案會以新的正式值作基準。若正式版另有不同改動，共編頁會列出待確認項目。
+
+第一次啟用正式共編時，先執行 `bun run server:db:migrate:0003`。在 Cloudflare Zero Trust 建立 Self-hosted Access 應用程式，保護 `game.tempura.page/combo-master/cardTable/editor/*`，啟用一次性驗證碼並只允許受邀信箱。在 `combo-master-records` 的 Worker 變數設定 `CARD_EDITOR_AUD` 為該應用程式的 AUD Tag，以及 `CARD_EDITOR_MAINTAINERS` 為以逗號分隔的維護者信箱。部署用的 Cloudflare token 要有 `tempura.page` 的 Workers Routes 編輯權限。設定完成後沿用 `main` 的部署流程，最後用受邀與未受邀帳號各驗證一次。 [Cloudflare Workers Access 設定](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
+
+本機試跑時，執行 `bun run server:db:migrate:0003:local`。複製 `server/wrangler.toml` 到同目錄的本機設定檔，移除正式路由和排程，按照下方範例在 `[vars]` 加入身份設定，並在檔案最後加上 `[access.dev]`。用 `bunx wrangler@4 dev --local --config <本機設定檔>` 啟動，再設定 `CARD_EDITOR_PROXY=http://127.0.0.1:8787` 後執行 `bun run dev`。開啟本機 `/cardTable/` 並點「登入共編」。
+
+```toml
+# 加到既有的 [vars] 下
+CARD_EDITOR_AUD = "card-editor-local"
+CARD_EDITOR_MAINTAINERS = "editor@example.test"
+CARD_EDITOR_DEV_ORIGIN = "http://localhost:5173"
+
+[access.dev]
+aud = "card-editor-local"
+identity = { email = "editor@example.test" }
+```
+
 ## 卡面合成
 
 開啟卡表的「卡面合成」，按永久編號選擇卡片。招式與裝備範本會依職業和部位帶入卡框。選擇圖片圖層後可上傳，也可把插畫拖入預覽。範本會保留圖層的順序、範圍和文字樣式，從「套用範本」即可重用。「另存範本」可複製目前布局，編輯自訂範本會同步更新採用它的卡片。工作內容存於目前的瀏覽器。

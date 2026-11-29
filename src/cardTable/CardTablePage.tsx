@@ -17,6 +17,9 @@ import { KeywordTooltip } from '../ui/components/KeywordText';
 import { SortableList } from '../ui/components/SortableList';
 import { APP_VERSION } from '../version';
 import { CardComposer } from './CardComposer';
+import { CloudDraftPanel } from './CloudDraftPanel';
+import { editorLogin, temporaryUid, useCardCloud } from './useCardCloud';
+import { temporaryNumber } from '../data/cardTableSync';
 
 const key = 'combo-master:card-table-draft';
 const tabs = ['卡片', '角色', '關鍵字', 'Ex 卡'] as const;
@@ -28,6 +31,7 @@ type SheetField = Field | 'uid';
 type Value = Edit['value'];
 type LocalDraft = { draft: Draft; issued: string[]; invalidated: Edit[] };
 const emptyLocal = (): LocalDraft => ({ draft: emptyDraft(), issued: [], invalidated: [] });
+const shownUid = (uid: string) => Number(uid?.slice(1)) >= temporaryNumber ? '待領號' : uid;
 
 function loadDraft(): LocalDraft {
   try {
@@ -232,6 +236,8 @@ function CardField({ field, value, original, reset, onChange, prefix, compact = 
 }
 
 export function CardTablePage() {
+  const editingCloud = new URLSearchParams(window.location.search).get('editor') === '1';
+  const cloud = useCardCloud(editingCloud);
   const [local, setLocal] = useState(loadDraft);
   const [tab, setTab] = useState<(typeof tabs)[number]>('卡片');
   const [composing, setComposing] = useState(false);
@@ -249,20 +255,38 @@ export function CardTablePage() {
   const [exFilters, setExFilters] = useState({ combo: 0, attack: '', defense: '', expReq: '', slot: '', duration: '', traits: '', query: '' });
   const [exView, setExView] = useState(false);
   const [message, setMessage] = useState('');
+  const [cloudMessage, setCloudMessage] = useState('');
   const [storageFailed, setStorageFailed] = useState(false);
   const [exportTried, setExportTried] = useState(false);
-  const { draft, invalidated } = local;
+  const draft = editingCloud ? cloud.draft : local.draft;
+  const invalidated = editingCloud ? [] : local.invalidated;
+  useEffect(() => {
+    setSelection((previous) => {
+      if (!previous?.startsWith('draft:')) return previous;
+      const assigned = cloud.assigned[previous.slice(6)];
+      return assigned ? 'draft:' + assigned : previous;
+    });
+  }, [cloud.assigned]);
 
   useEffect(() => {
+    if (editingCloud) return;
     try {
       localStorage.setItem(key, JSON.stringify({ diff: makeDiff(cardTable, draft, APP_VERSION), issued: local.issued, invalidated }));
       setStorageFailed(false);
     } catch {
       setStorageFailed(true);
     }
-  }, [local, draft, invalidated]);
+  }, [editingCloud, local]);
 
-  const updateDraft = (next: Draft) => setLocal({ ...local, draft: next });
+  const updateDraft = (next: Draft) => {
+    if (editingCloud) cloud.update(next);
+    else setLocal({ ...local, draft: next });
+  };
+  const addToDraft = (addition: Draft['additions'][number]) => {
+    const next = { ...draft, additions: [...draft.additions, addition] };
+    if (editingCloud) cloud.update(next);
+    else setLocal({ ...local, issued: [...local.issued, addition.uid], draft: next });
+  };
   const draftOrder = (list: OrderList) => draft.edits.find(({ uid }) => uid === list)?.value as string[] | undefined;
   function changeField(uid: string, field: Field, base: Value, value: Value) {
     const edits = draft.edits.filter((edit) => edit.uid !== uid || edit.field !== field);
@@ -323,9 +347,9 @@ export function CardTablePage() {
         setMessage('請輸入有效且未使用的角色名稱。');
         return;
       }
-      const uid = nextUid(cardTable, 'C', local.issued);
+      const uid = editingCloud ? temporaryUid('C') : nextUid(cardTable, 'C', local.issued);
       const character: CharacterData = { id, name: id, cls: '共用', hp: 0, expReq: 0, text: '', awakenText: '', pending: true };
-      setLocal({ ...local, issued: [...local.issued, uid], draft: { ...draft, additions: [...draft.additions, { uid, character }] } });
+      addToDraft({ uid, character });
       setName('');
       setMessage('');
       setSelection('draft:' + uid);
@@ -340,14 +364,15 @@ export function CardTablePage() {
       setMessage(isKeyword ? '請輸入有效且未使用的關鍵字名稱。' : isEx ? '請輸入未使用且以 Ex- 開頭的卡名。' : '請輸入有效且未使用的卡名。');
       return;
     }
-    const uid = prefix ? nextUid(cardTable, prefix, local.issued) : nextCardUid(cardTable, kind, local.issued);
+    const uid = editingCloud ? temporaryUid(prefix || { move: 'A', equip: 'E', buff: 'B' }[kind])
+      : prefix ? nextUid(cardTable, prefix, local.issued) : nextCardUid(cardTable, kind, local.issued);
     const recordKind = isEx ? exKind : kind;
     const card: CardData = { id, name: id, kind: recordKind, cls: isEx ? '共用' : newCardClass, traits: [], atk: 0, def: 0, combo: recordKind === 'move' ? 1 : 0, expReq: 0, text: '' };
     if (recordKind === 'equip') card.slot = '武器';
     const addition = isKeyword ? { uid, keyword: { name: id, group: '名詞', desc: '' } } : {
       uid, card,
     };
-    setLocal({ ...local, issued: [...local.issued, uid], draft: { ...draft, additions: [...draft.additions, addition] } });
+    addToDraft(addition);
     setName('');
     setMessage('');
     setSelection('draft:' + uid);
@@ -372,20 +397,26 @@ export function CardTablePage() {
     });
     else updateDraft({
       ...draft,
+      edits: editingCloud ? draft.edits.filter((edit) => edit.uid !== uid) : draft.edits,
       deletions: [...draft.deletions, { uid, id }],
     });
     setSelection(undefined);
   }
 
   const blankMoves = exportTried ? blankMoveAdditions(makeDiff(cardTable, draft, APP_VERSION).additions) : [];
-  function exportDraft() {
+  async function exportDraft() {
     const diff = makeDiff(cardTable, draft, APP_VERSION);
     if (blankMoveAdditions(diff.additions).length) {
       setExportTried(true);
       return;
     }
     setExportTried(false);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(diff, null, 2) + '\n'], { type: 'application/json' }));
+    let contents: unknown = diff;
+    if (editingCloud) {
+      try { contents = await cloud.command('/export'); setCloudMessage(''); }
+      catch (error) { setCloudMessage(error instanceof Error ? error.message : String(error)); return; }
+    }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(contents, null, 2) + '\n'], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'combo-master-card-table.json';
@@ -420,7 +451,7 @@ export function CardTablePage() {
   const renderCard = (entry: (typeof cards)[number]) => (
     <div key={entryKey(entry)} className={entry.edits.length || entry.added ? 'ct-changed' : undefined}>
       <CardFace id={entry.card.id} card={entry.card} showExStats={isEx} selected={selection === entryKey(entry)} onClick={() => setSelection(entryKey(entry))} />
-      <button data-nodrag className="ct-open" onClick={() => setSelection(entryKey(entry))} aria-label={`${entry.uid} ${entry.card.name} 詳細資料`}>{entry.uid}{entry.added ? ' · 新增草稿' : ''}</button>
+      <button data-nodrag className="ct-open" onClick={() => setSelection(entryKey(entry))} aria-label={`${shownUid(entry.uid)} ${entry.card.name} 詳細資料`}>{shownUid(entry.uid)}{entry.added ? ' · 新增草稿' : ''}</button>
     </div>
   );
   const cardPrefix = isEx ? 'X' : 'A';
@@ -498,11 +529,21 @@ export function CardTablePage() {
         <h1>連擊大師卡表</h1>
         <span className="muted">基準 v{APP_VERSION}</span>
         <div className="ct-actions">
-          <button disabled={!hasDraft} onClick={exportDraft}>匯出差異檔</button>
-          {hasDraft && <button onClick={() => setLocal({ ...local, draft: emptyDraft(), invalidated: [] })}>清除全部草稿</button>}
+          {!editingCloud && (import.meta.env.DEV || location.pathname.startsWith('/combo-master/'))
+            && <a href={editorLogin}>登入共編</a>}
+          <button disabled={!hasDraft || (editingCloud && cloud.pending)} onClick={() => void exportDraft()}>匯出差異檔</button>
+          {hasDraft && !editingCloud && <button onClick={() => setLocal({ ...local, draft: emptyDraft(), invalidated: [] })}>清除全部草稿</button>}
+          {editingCloud && cloud.state?.maintainer && (hasDraft || !!cloud.state.review.length) &&
+            <button disabled={cloud.pending} onClick={async () => {
+              if (!window.confirm('要清空所有編輯者共用的草稿嗎？')) return;
+              try { await cloud.command('/clear'); setCloudMessage(''); }
+              catch (error) { setCloudMessage(error instanceof Error ? error.message : String(error)); }
+            }}>清空共用草稿</button>}
         </div>
       </header>
-      {storageFailed && <p role="alert">瀏覽器無法儲存草稿。關閉頁面前請匯出差異檔。</p>}
+      {editingCloud && <CloudDraftPanel cloud={cloud} legacy={makeDiff(cardTable, local.draft, APP_VERSION)} />}
+      {editingCloud && cloudMessage && <p role="alert">{cloudMessage}</p>}
+      {!editingCloud && storageFailed && <p role="alert">瀏覽器無法儲存草稿。關閉頁面前請匯出差異檔。</p>}
       {blankMoves.length > 0 && (
         <section className="ct-notice" role="alert" aria-label="無法匯出">
           <strong>{blankMoves.length} 張新增招式缺少特徵與效果文字，補上其中之一才能匯出差異檔（否則無法與基準白板卡區分）</strong>
@@ -520,7 +561,7 @@ export function CardTablePage() {
           <ul>{invalidated.map((edit, index) => <li key={index}>{edit.field === 'order' ? orderLists[edit.uid as OrderList] : edit.uid} {fieldLabels[edit.field]} {showValue(edit.base)} → {showValue(edit.value)}</li>)}</ul>
         </section>
       )}
-      <nav className="ct-tabs" aria-label="卡表分頁">
+      {(!editingCloud || cloud.state) && <><nav className="ct-tabs" aria-label="卡表分頁">
         {tabs.map((item) => <button key={item} aria-pressed={!composing && tab === item}
           onClick={() => { setComposing(false); setTab(item); setSelection(undefined); setName(''); setMessage(''); }}>{item}</button>)}
         <button type="button" aria-pressed={composing} onClick={() => setComposing(true)}>卡面合成</button>
@@ -619,7 +660,7 @@ export function CardTablePage() {
             <FieldTable label={`${tab}表格`} prefix={cardPrefix} fields={sheetCardFields} rows={rows}>
               {(entry, index) => (
                 <tr key={entryKey(entry)} className={entry.added || selection === entryKey(entry) ? 'ct-sheet-marked' : undefined}>
-                  <th scope="row">{entry.uid}{entry.added && <small>草稿</small>}</th>
+                  <th scope="row">{shownUid(entry.uid)}{entry.added && <small>草稿</small>}</th>
                   {sheetCardFields.map((field) => <td key={field}>
                     {cardFieldVisible(entry, field) ? renderCardField(entry, field, true) : '—'}
                   </td>)}
@@ -666,7 +707,7 @@ export function CardTablePage() {
               }) : undefined;
               return (
                 <tr key={recordKey} className={added ? 'ct-sheet-marked' : undefined}>
-                  <th scope="row">{uid}{added && <small>草稿</small>}</th>
+                  <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}</th>
                   {characterFields.map((field) => <td key={field}>
                     {renderRecordField(uid, character, field, editCharacter, added)}
                     {field === 'cls' && draft.edits.some((edit) => edit.uid === uid && edit.field === 'cls')
@@ -694,7 +735,7 @@ export function CardTablePage() {
             {(entry, index) => {
               const { uid, keyword, added } = entry;
               return <tr key={keywordKey(entry)} className={added ? 'ct-sheet-marked' : undefined}>
-                <th scope="row">{uid}{added && <small>草稿</small>}</th>
+                <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}</th>
                 {keywordFields.map((field) => <td key={field}>{renderRecordField(uid, keyword, field,
                   (changedField, value) => editKeyword(uid, keyword, added, changedField, value), added)}</td>)}
                 <td className="ct-row-actions">
@@ -709,6 +750,7 @@ export function CardTablePage() {
       </>}
       </>}
       <KeywordTooltip />
+      </>}
     </main>
   );
 }

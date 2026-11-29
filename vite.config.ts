@@ -17,6 +17,7 @@ function git(cmd: string): string {
 // 版本＝package.json 的版本號＋建置當下的 commit 代碼（有未提交變更會加 +），方便分辨是不是新版
 const commit = (git('git rev-parse --short HEAD') || 'nogit') + (git('git status --porcelain') ? '+' : '');
 const builtAt = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
+const editorProxy = process.env.CARD_EDITOR_PROXY;
 
 export default defineConfig({
   plugins: [
@@ -29,6 +30,11 @@ export default defineConfig({
   ],
   // 相對路徑：同一份建置可放在網域根目錄或 GitHub Pages 的子路徑（/repo-name/）
   base: './',
+  server: {
+    proxy: editorProxy ? {
+      '/combo-master/cardTable/editor/': editorProxy,
+    } : undefined,
+  },
   build: {
     rolldownOptions: {
       input: ['index.html', 'cardTable/index.html'].map((page) => fileURLToPath(new URL(page, import.meta.url))),
