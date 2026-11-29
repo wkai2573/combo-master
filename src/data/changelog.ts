@@ -21,6 +21,14 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.87.0',
+    date: '2026-11-29',
+    items: [
+      { type: 'add', text: '新增聖獸朱雀、聖獸青龍、四方聖杖及朱雀與青龍 Ex 增益卡。' },
+      { type: 'change', text: '調整聖獸白虎、聖獸玄武與多張既有卡片及 Ex 卡的數值和效果文字。' },
+    ],
+  },
+  {
     version: '0.86.0',
     date: '2026-11-28',
     items: [
