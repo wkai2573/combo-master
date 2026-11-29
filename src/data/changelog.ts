@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.88.1',
+    date: '2026-11-29',
+    items: [
+      { type: 'change', text: '重繪四方聖杖插畫，讓它和聖獸系列的畫風一致。' },
+    ],
+  },
+  {
     version: '0.88.0',
     date: '2026-11-29',
     items: [
