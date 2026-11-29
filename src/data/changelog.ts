@@ -21,6 +21,14 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.88.0',
+    date: '2026-11-29',
+    items: [
+      { type: 'add', text: '開放聖獸朱雀、聖獸青龍與四方聖杖，並加入法師預設牌組。Ex-朱雀在卡片效果抽牌時回復，Ex-青龍提高破格容量上限。' },
+      { type: 'fix', text: '力量爆破翻出作追擊判定時，必定判定失敗。' },
+    ],
+  },
+  {
     version: '0.87.1',
     date: '2026-11-29',
     items: [

@@ -1,10 +1,10 @@
 import { isVanilla } from '../data/enabledCards';
 import {
-  ask, cardOpt, chooseCards, combatZone, data, discard, draw, log, mark, markIfLogged, move,
+  ask, cardOpt, chooseCards, combatZone, data, discard, log, mark, markIfLogged, move,
   order, pname, takeDamage, Z, type GameCtx, type Gen,
 } from './ops';
 import { canPay, pay } from './cost';
-import { fire, fireEach, moveRules, query } from './effects';
+import { drawByEffect, fire, fireEach, moveRules, query } from './effects';
 import { NO_MOVE_RULES } from './effectKit';
 import { checkWin } from './win';
 import { other, type CardInst, type PlayerId } from './types';
@@ -40,7 +40,7 @@ export function breakCapacityStatus(g: GameCtx, p: PlayerId) {
   return {
     combos,
     used: moves.length - combos.size + Z(g, p, 'stunt').length,
-    limit: g.state.flags.breakCapacity[p],
+    limit: g.state.flags.breakCapacity[p] + query(g, p, 'breakCapacityBonus'),
   };
 }
 
@@ -170,7 +170,7 @@ function* aim(g: GameCtx, p: PlayerId, used: { n: number }): Gen {
       });
       if (use !== 'use') return;
       used.n++;
-      yield* draw(g, p, 1);
+      yield* drawByEffect(g, p, 1);
       const [put] = yield* chooseCards(g, p, '【瞄準】選擇手中 1 張卡放到牌組頂或底', Z(g, p, 'hand'), 1, 1);
       if (!put) return;
       const [where] = yield* ask(g, {

@@ -1,7 +1,7 @@
 import { isExCardId, type ExZone } from '../data/exCards';
 import { judgeTop } from './combat';
 import { canPay, optionalPay } from './cost';
-import { awakened, confirm, order, Z, type GameCtx, type Gen } from './ops';
+import { awakened, confirm, draw, order, Z, type GameCtx, type Gen } from './ops';
 import {
   EVENT_TITLES, NO_MOVE_RULES, SUBJECTS,
   type Ctx, type EffectSource, type EventKey, type FireArgList, type FireArgs, type MoveRules, type Offer, type Place,
@@ -82,11 +82,13 @@ const FOLD: { [K in QueryKey]: Fold<K> } = {
   aimLimit: sum,
   aimLevel: sum,
   pursuitBonus: sum,
+  breakCapacityBonus: sum,
   flatAtk: sum,
   flatDef: sum,
   vanillaBoost: sum,
   continueAfterFoePass: { init: () => false, add: (a, x) => a || x },
   holdExTimer: { init: () => false, add: (a, x) => a || x },
+  protectExFromOwnEffect: { init: () => false, add: (a, x) => a || x },
   combatEffectsVoid: { init: () => false, add: (a, x) => a || x },
   combatBonus: {
     init: () => ({ atk: 0, def: 0, pursuitDef: 0 }),
@@ -245,6 +247,14 @@ const effects = (): Effects => (shared ??= createEffects(allSources()));
 export const windowEffects: Effects['windowEffects'] = (g, p, key, ...arg) => effects().windowEffects(g, p, key, ...arg);
 export const fire: Effects['fire'] = (g, p, key, ...arg) => effects().fire(g, p, key, ...arg);
 export const fireEach: Effects['fireEach'] = (g, key, ...arg) => effects().fireEach(g, key, ...arg);
+
+/** 抽 X 是一次抽牌動作。抽牌階段與爆發等流程直接使用 draw。 */
+export function* drawByEffect(g: GameCtx, p: PlayerId, n: number): Gen<CardInst[]> {
+  const drawn = yield* draw(g, p, n);
+  if (drawn.length > 0) yield* fire(g, p, 'afterEffectDraw');
+  return drawn;
+}
+
 export const query: Effects['query'] = (g, p, key, ...args) => effects().query(g, p, key, ...args);
 export const moveRules: Effects['moveRules'] = (cardId) => effects().moveRules(cardId);
 /** 這個卡名或角色名有沒有實作效果，涵蓋招式、裝備、增益與角色 */

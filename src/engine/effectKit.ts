@@ -30,6 +30,8 @@ export interface Events {
   onFoePass: Record<never, never>;
   afterBurst: Record<never, never>;
   onAwaken: Record<never, never>;
+  /** 完成一次卡片或角色效果的抽牌，且至少抽到 1 張 */
+  afterEffectDraw: Record<never, never>;
   /** 傷害算出之後、放進怒氣區之前。雙方將要承受的傷害讀 flags.damagePending，結算中會變，條件要用 when 即時判斷 */
   onDamage: Record<never, never>;
   afterDamage: Record<never, never>;
@@ -63,6 +65,7 @@ export const EVENT_TITLES: Record<EventKey, string> = {
   onFoePass: '對方收招時',
   afterBurst: '爆發後',
   onAwaken: '覺醒時',
+  afterEffectDraw: '因卡片效果抽牌後',
   onDamage: '傷害計算時',
   afterDamage: '傷害計算後',
   beforeReturn: '歸還時',
@@ -99,6 +102,8 @@ export interface Queries {
   aimLevel: number;
   /** 追擊次數加成（加總） */
   pursuitBonus: number;
+  /** 在場期間提供的破格容量上限（加總） */
+  breakCapacityBonus: number;
   /** 總攻擊、總防禦的平面加減（加總） */
   flatAtk: number;
   flatDef: number;
@@ -108,6 +113,8 @@ export interface Queries {
   continueAfterFoePass: boolean;
   /** 增益區裡這個 id 的 Ex 卡是否暫停放置持續時間指示物（任一為真）；聖獸白虎與聖獸玄武用 */
   holdExTimer: boolean;
+  /** 我方效果是否不能將這張 Ex 卡移除遊戲（任一為真） */
+  protectExFromOwnEffect: boolean;
   /** 這位玩家的戰鬥區卡片效果是否全部無效（任一為真）；狂戰用。涵蓋招式卡疊與追擊卡疊的卡的 [發]、[先]、[頂]、[追] 與出招時效果，不影響經驗區、裝備與增益 */
   combatEffectsVoid: boolean;
   /** 角色專屬的戰鬥結算加成（欄位各自加總） */
@@ -121,11 +128,13 @@ export interface QueryArgs {
   aimLimit: [];
   aimLevel: [];
   pursuitBonus: [];
+  breakCapacityBonus: [];
   flatAtk: [];
   flatDef: [];
   vanillaBoost: [];
   continueAfterFoePass: [];
   holdExTimer: [exId: string];
+  protectExFromOwnEffect: [exId: string];
   combatEffectsVoid: [];
   combatBonus: [arg: { baseAtk: number }];
 }

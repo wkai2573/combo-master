@@ -1,8 +1,8 @@
 import { defineSource, type EffectSource } from '../effectKit';
 import { faceUpExp } from '../cost';
-import { query } from '../effects';
+import { drawByEffect, query } from '../effects';
 import { isVanilla } from '../../data/enabledCards';
-import { activate, chooseCards, combatZone, data, directHit, discard, draw, log, move, newCard, pname, recover, removeFromGame, isMoveStackTop, Z } from '../ops';
+import { activate, chooseCards, combatZone, data, directHit, discard, log, move, newCard, pname, recover, removeFromGame, isMoveStackTop, Z } from '../ops';
 import { other } from '../types';
 
 // 冰與雷之曲（法師）：[蓋2] 收招時，戰鬥區的卡合計具有「冰」「電」兩個特徵時，抽 1、回復 1；
@@ -16,7 +16,7 @@ export const 冰與雷之曲 = defineSource({
       return c.effect(
         { label: '【冰與雷之曲】抽 1，回復 1（蓋2）', cost: { cover: 2 }, when: () => has(['冰']) && has(['電']) },
         function* () {
-          yield* draw(c.g, c.p, 1);
+          yield* drawByEffect(c.g, c.p, 1);
           recover(c.g, c.p, 1);
           log(c.g, '【冰與雷之曲】抽 1，回復 1');
         },
@@ -89,7 +89,7 @@ export const 電弧 = defineSource({
       function* () {
         const { g, p } = c;
         const x = combatZone(g, other(p)).length;
-        yield* draw(g, p, x);
+        yield* drawByEffect(g, p, x);
         const put = yield* chooseCards(g, p, `【電弧】選擇 ${x} 張手牌放到牌組底`, Z(g, p, 'hand'), x, x);
         for (const card of put) move(g, card, 'deck', 'bottom');
         log(g, `【電弧】${pname(g, p)} 抽 ${x}，並將 ${put.length} 張手牌放到牌組底`);
@@ -98,8 +98,8 @@ export const 電弧 = defineSource({
   },
 });
 
-// 力量爆破（法師）：[頂] 我方 −3+0；此卡追擊判定必定成功
-export const 力量爆破 = defineSource({ id: '力量爆破', at: 'moves', asMove: { topAtk: -3, pursuitSucceeds: true } });
+// 力量爆破（法師）：[頂] 我方 −3+0；此卡追擊判定必定失敗
+export const 力量爆破 = defineSource({ id: '力量爆破', at: 'moves', asMove: { topAtk: -3, pursuitFails: true } });
 
 // 法師：開局多抽 2；覺醒（追加）當我方覺醒時，可以抽 1
 export const 法師 = defineSource({
@@ -109,7 +109,7 @@ export const 法師 = defineSource({
     onAwaken: (c) => c.effect(
       { label: '【法師】覺醒：抽 1', confirm: '【法師】覺醒：要抽 1 張嗎？' },
       function* () {
-        yield* draw(c.g, c.p, 1);
+        yield* drawByEffect(c.g, c.p, 1);
         log(c.g, `【法師】${pname(c.g, c.p)} 覺醒時抽 1`);
       },
     ),
@@ -162,7 +162,7 @@ export const 整理魔導書 = defineSource({
       function* () {
         const x = whiteCount(c.g, c.p);
         activate(c.g, c.p, c.self!);
-        yield* draw(c.g, c.p, x);
+        yield* drawByEffect(c.g, c.p, x);
         log(c.g, `【整理魔導書】${pname(c.g, c.p)} 歸還時抽 ${x}`);
       },
     ),
@@ -194,33 +194,52 @@ export const 冰茅 = defineSource({
   },
 });
 
-// 聖獸白虎、聖獸玄武（法師）：[發_蓋2] 將 1 張對應的 Ex 卡放入我方增益區；[頂] 該 Ex 卡不會放置持續時間指示物。
-// 放入新的同名 Ex 卡時，將舊卡移除遊戲。
-// [頂] 暫停的是我方增益區所有同名 Ex 卡，不論指示物來源（增益階段開始、對方出招）；位於招式卡疊最上方才有效
-const holyBeast = (id: string, exId: string): EffectSource => defineSource({
+// 聖獸的 [頂] 效果會暫停我方所有同名 Ex 卡的計時。
+const holyBeast = (id: string, exId: string, { drawBefore = 0, drawAfter = 0 } = {}): EffectSource => defineSource({
   id,
   at: 'moves',
   on: {
-    onPlay: (c) => c.effect({ label: `【${id}】將 1 張 [${exId}] 放入我方增益區（蓋2）`, cost: { cover: 2 } }, () => {
-      for (const card of Z(c.g, c.p, 'buff').filter((card) => card.id === exId)) {
-        removeFromGame(c.g, card);
-      }
-      newCard(c.g, exId, c.p, 'buff');
-      log(c.g, `【${id}】${pname(c.g, c.p)} 將 [${exId}] 放入增益區`);
-    }),
+    onPlay: (c) => {
+      const actions = [
+        drawBefore > 0 ? `抽 ${drawBefore}` : '',
+        `將 1 張 [${exId}] 放入我方增益區`,
+        drawAfter > 0 ? `抽 ${drawAfter}` : '',
+      ].filter(Boolean);
+      return c.effect({ label: `【${id}】${actions.join('，')}（蓋2）`, cost: { cover: 2 } }, function* () {
+        const { g, p } = c;
+        if (drawBefore > 0) yield* drawByEffect(g, p, drawBefore);
+        const previous = Z(g, p, 'buff').filter((card) => card.id === exId);
+        newCard(g, exId, p, 'buff');
+        log(g, `【${id}】${pname(g, p)} 將 [${exId}] 放入增益區`);
+        if (!query(g, p, 'protectExFromOwnEffect', exId)) {
+          for (const card of previous) removeFromGame(g, card);
+        }
+        if (drawAfter > 0) yield* drawByEffect(g, p, drawAfter);
+      });
+    },
   },
   ask: { holdExTimer: (c, held) => held === exId && isMoveStackTop(c.g, c.self) },
 });
 export const 聖獸白虎 = holyBeast('聖獸白虎', 'Ex-白虎');
 export const 聖獸玄武 = holyBeast('聖獸玄武', 'Ex-玄武');
+export const 聖獸朱雀 = holyBeast('聖獸朱雀', 'Ex-朱雀', { drawAfter: 1 });
+export const 聖獸青龍 = holyBeast('聖獸青龍', 'Ex-青龍', { drawBefore: 2 });
 
-// Ex-白虎、Ex-玄武：持續回合 7，我方總攻擊（總防禦）+2，每張各自生效。
+const EX_HOLY_BEASTS = new Set(['Ex-白虎', 'Ex-玄武', 'Ex-朱雀', 'Ex-青龍']);
+export const 四方聖杖 = defineSource({
+  id: '四方聖杖',
+  at: 'gear',
+  ask: { protectExFromOwnEffect: (_c, id) => EX_HOLY_BEASTS.has(id) },
+});
+
+// 四種 Ex 聖獸的效果各張獨立生效。
 // 指示物有兩個來源：增益階段開始的通則（引擎）加 1，以及對方每次出招加 1（這裡）；到上限立即移除遊戲，不等下個增益階段。
 // 聖獸在最上方時兩種來源都暫停。不同名的聖獸各自計數，窗口把它們併成一個強制選項，不必排順序
-const exBeast = (id: string, bonus: { atk: number; def: number }): EffectSource => defineSource({
+const exBeast = (id: string, { ask, on }: Pick<EffectSource, 'ask' | 'on'>): EffectSource => defineSource({
   id,
   at: 'buff',
   on: {
+    ...on,
     onFoePlay: (c) => c.effect(
       { label: '【Ex 卡】放置 1 個持續時間指示物', mandatory: true, group: 'Ex 卡出招計時', when: () => !query(c.g, c.p, 'holdExTimer', id) },
       () => {
@@ -235,9 +254,21 @@ const exBeast = (id: string, bonus: { atk: number; def: number }): EffectSource 
       },
     ),
   },
-  ask: { flatAtk: () => bonus.atk, flatDef: () => bonus.def },
+  ask,
 });
-export const Ex白虎 = exBeast('Ex-白虎', { atk: 2, def: 0 });
-export const Ex玄武 = exBeast('Ex-玄武', { atk: 0, def: 2 });
+export const Ex白虎 = exBeast('Ex-白虎', { ask: { flatAtk: () => 2 } });
+export const Ex玄武 = exBeast('Ex-玄武', { ask: { flatDef: () => 2 } });
+export const Ex朱雀 = exBeast('Ex-朱雀', {
+  on: {
+    afterEffectDraw: (c) => c.effect(
+      { label: '【Ex-朱雀】回復 1', mandatory: true, group: 'Ex-朱雀回復' },
+      () => void recover(c.g, c.p, 1),
+    ),
+  },
+});
+export const Ex青龍 = exBeast('Ex-青龍', { ask: { breakCapacityBonus: () => 1 } });
 
-export const MAGE_SOURCES = [冰與雷之曲, 火球, Explosion, 冰霜護甲, 電弧, 力量爆破, 整理魔導書, 閃電新星, 冰茅, 聖獸白虎, 聖獸玄武, Ex白虎, Ex玄武, 元素法典, 法師];
+export const MAGE_SOURCES = [
+  冰與雷之曲, 火球, Explosion, 冰霜護甲, 電弧, 力量爆破, 整理魔導書, 閃電新星, 冰茅,
+  聖獸白虎, 聖獸玄武, 聖獸朱雀, 聖獸青龍, Ex白虎, Ex玄武, Ex朱雀, Ex青龍, 四方聖杖, 元素法典, 法師,
+];

@@ -18,9 +18,10 @@ const MOVES: Record<string, string[]> = {
   先人: ['伏擊', '二刀連擊', '順手牽羊', '卸除鎧甲', '塗毒', '狩獵印記', '狂怒', '毒藥', '煙霧陷阱', '冰凍陷阱'],
   商人: ['低價買進', '高價賣出', '交涉', '即時停損', '公開資訊', '財富管理', '強力過件', '捕熊陷阱', '作假帳', '煉金印記'],
   遊俠: ['魅影射擊', '地雷陷阱', '狙擊印記', '二連矢', '狙擊蓄力', '生命偷取', '追跡箭矢', '箭雨', '天譴之箭', '穿雲箭'],
-  法師: ['力量爆破', '電弧', '火球', '冰霜護甲', 'Explosion!', '整理魔導書', '閃電新星', '冰茅', '聖獸白虎', '聖獸玄武'],
+  法師: ['力量爆破', '電弧', '火球', '冰霜護甲', 'Explosion!', '整理魔導書', '閃電新星', '冰茅', '聖獸白虎', '聖獸玄武', '聖獸朱雀', '聖獸青龍'],
 };
 const TRINKET: Record<string, string> = { 勇者: '家族相片', 後人: '家族相片', 刺客: '幸運兔腳', 先人: '幸運兔腳', 商人: '招財貓', 遊俠: '瞄準器', 法師: '元素法典' };
+const potionCopies = (id: string) => id === '刺客' || id === '先人' ? 2 : 1;
 
 const whites = (deck: string[]) => deck.map(getCard).filter(isVanilla);
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -33,21 +34,21 @@ describe('預設牌組的組成', () => {
     expect(n.get('盾擊') ?? 0, `${id} 的盾擊`).toBe(id === '後人' ? 3 : 0);
   });
 
-  it.each(PRESET_CHARACTER_IDS)('%s：裝備只有木棍、布甲、職業飾品各 1 張', (id) => {
+  it.each(PRESET_CHARACTER_IDS)('%s：武器、防具、職業飾品各 1 張', (id) => {
     const equips = presetDeck(id).filter((c) => getCard(c).kind === 'equip').sort();
-    expect(equips).toEqual(['木棍', '布甲', TRINKET[id]].sort());
+    expect(equips).toEqual([id === '法師' ? '四方聖杖' : '木棍', '布甲', TRINKET[id]].sort());
   });
 
   it.each(PRESET_CHARACTER_IDS)('%s：生命藥水的張數', (id) => {
     const potions = presetDeck(id).filter((c) => c === '生命藥水').length;
-    expect(potions).toBe(['勇者', '後人', '商人', '遊俠'].includes(id) ? 1 : 2);
+    expect(potions).toBe(potionCopies(id));
   });
 
   it.each(PRESET_CHARACTER_IDS)('%s：除了指定的效果卡與裝備，其餘名額由白板卡補滿', (id) => {
     const deck = presetDeck(id);
     const size = id === '勇者' || id === '後人' ? 55 : 50;
     expect(deck).toHaveLength(size);
-    const fixed = MOVES[id].length * 3 + 3 /* 裝備 */ + (id === '後人' ? 4 : 0) + (['勇者', '後人', '商人', '遊俠'].includes(id) ? 1 : 2);
+    const fixed = MOVES[id].length * 3 + 3 /* 裝備 */ + (id === '後人' ? 4 : 0) + potionCopies(id);
     expect(whites(deck)).toHaveLength(size - fixed);
   });
 

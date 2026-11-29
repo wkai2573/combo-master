@@ -1,6 +1,7 @@
 import { parseCardText } from '../../data/cardText';
 import { defineSource, lasting, slot } from '../effectKit';
-import { activate, awakened, chooseCards, data, discard, draw, log, move, pname, recover, isMoveStackTop, Z, type GameCtx } from '../ops';
+import { drawByEffect } from '../effects';
+import { activate, awakened, chooseCards, data, discard, log, move, pname, recover, isMoveStackTop, Z, type GameCtx } from '../ops';
 import type { CardInst, PlayerId } from '../types';
 
 // 遊俠：當我方覺醒時，可以抽 2；瞄準上限 1，覺醒時 2
@@ -11,7 +12,7 @@ export const 遊俠 = defineSource({
     onAwaken: (c) => c.effect(
       { label: '【遊俠】覺醒：抽 2', confirm: '【遊俠】覺醒：要抽 2 張嗎？' },
       function* () {
-        yield* draw(c.g, c.p, 2);
+        yield* drawByEffect(c.g, c.p, 2);
         log(c.g, `【遊俠】${pname(c.g, c.p)} 覺醒時抽 2`);
       },
     ),
@@ -50,7 +51,7 @@ export const 狙擊蓄力 = defineSource({
   at: 'moves',
   on: {
     onPlay: (c) => c.effect({ label: '【狙擊蓄力】抽 2，再放 1 張手牌到牌組頂（蓋4）', cost: { cover: 4 } }, function* () {
-      yield* draw(c.g, c.p, 2);
+      yield* drawByEffect(c.g, c.p, 2);
       const [card] = yield* chooseCards(c.g, c.p, '【狙擊蓄力】選擇 1 張手牌放到牌組頂', Z(c.g, c.p, 'hand'), 1, 1);
       if (card) {
         move(c.g, card, 'deck', 'top');
@@ -105,12 +106,12 @@ export const 追跡箭矢 = defineSource({
   asMove: { pursuitSucceeds: true },
   on: {
     onPlay: (c) => c.effect({ label: '【追跡箭矢】抽 1（蓋2）', cost: { cover: 2 } }, function* () {
-      yield* draw(c.g, c.p, 1);
+      yield* drawByEffect(c.g, c.p, 1);
       log(c.g, `【追跡箭矢】${pname(c.g, c.p)} 打出時抽 1`);
     }),
     onPursuitCard: (c) => c.effect({ label: '【追跡箭矢】抽 1', mandatory: true, mark: false }, function* () {
       activate(c.g, c.p, c.self!);
-      yield* draw(c.g, c.p, 1);
+      yield* drawByEffect(c.g, c.p, 1);
       log(c.g, `【追跡箭矢】${pname(c.g, c.p)} 成為追擊卡時抽 1`);
     }),
   },

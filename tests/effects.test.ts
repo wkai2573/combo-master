@@ -17,15 +17,15 @@ function skipToTurn(g: Game, turn: number) {
 }
 
 describe('追擊相關', () => {
-  it('力量爆破作為追擊卡時必定成功', () => {
+  it('力量爆破翻出作追擊判定時必定失敗，即使在範圍外', () => {
     const g = scenario({
       p0: { hand: ['黑桃2'], deck: ['力量爆破', ...filler] },
       singlePhase: true,
-      p1: { hand: ['黑桃9'] },
+      p1: { hand: ['黑桃8'] },
     });
-    pick(g, '黑桃9');
-    expect(g.state.log.join('\n')).toContain('追擊成功：【力量爆破】');
-    expect(names(g, 0, 'hand')).not.toContain('力量爆破');
+    pick(g, '黑桃8');
+    expect(g.state.log.join('\n')).toContain('追擊判定：翻開【力量爆破】（連擊值 9）\n追擊判定失敗');
+    expect(names(g, 0, 'hand')).toContain('力量爆破');
   });
 });
 

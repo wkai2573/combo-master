@@ -1,6 +1,7 @@
 import { canPay, chooseX, pay } from '../cost';
 import { defineSource, lasting, slot } from '../effectKit';
-import { activate, awakened, chooseCards, combatZone, data, discard, draw, isFirst, log, move, newCard, placeExInBuff, pname, isMoveStackTop, topOfZone, Z, type GameCtx } from '../ops';
+import { drawByEffect } from '../effects';
+import { activate, awakened, chooseCards, combatZone, data, discard, isFirst, log, move, newCard, placeExInBuff, pname, isMoveStackTop, topOfZone, Z, type GameCtx } from '../ops';
 import { other, type PlayerId } from '../types';
 
 // ───────────────────────── 卡片 ─────────────────────────
@@ -37,7 +38,7 @@ export const 順手牽羊 = defineSource({
         if (x === 0) return;
         activate(c.g, c.p, c.self!);
         yield* pay(c.g, c.p, { cover: x });
-        yield* draw(c.g, c.p, x);
+        yield* drawByEffect(c.g, c.p, x);
         順手牽羊狀態.of(c.g, c.p).def -= x;
         log(c.g, `【順手牽羊】抽 ${x}，此回合 +0−${x}`);
       },
@@ -270,7 +271,7 @@ export const 狩獵印記 = defineSource({
       function* () {
         狩獵印記狀態.of(c.g, c.p).armed = false;
         const x = Math.max(0, 3 - combatZone(c.g, other(c.p)).length);
-        yield* draw(c.g, c.p, x);
+        yield* drawByEffect(c.g, c.p, x);
         log(c.g, `【狩獵印記】對方收招，${pname(c.g, c.p)} 抽 ${x}`);
       },
     )),

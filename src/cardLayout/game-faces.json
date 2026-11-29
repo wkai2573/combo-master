@@ -266,6 +266,12 @@
     "A91": {
       "template": "move"
     },
+    "A92": {
+      "template": "move"
+    },
+    "A93": {
+      "template": "move"
+    },
     "E1": {
       "template": "equipment"
     },
@@ -288,6 +294,9 @@
       "template": "equipment"
     },
     "E8": {
+      "template": "equipment"
+    },
+    "E9": {
       "template": "equipment"
     },
     "X1": {

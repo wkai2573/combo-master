@@ -7,7 +7,7 @@ import type { CardData } from './types';
  * 預設牌組：效果卡盡量全放進去，連擊值盡量平均，剩下的格子由白板卡補滿。
  *
  * 1. 固定放入：該職業每張開放中的效果招式各 3 張（嘲諷、盾擊依角色調整，見 COPY_OVERRIDES）、
- *    生命藥水、共用武器與防具、該職業的飾品各 1 張。沒開放的卡會被忽略，其餘格子仍由白板卡補滿。
+ *    另外帶生命藥水，以及武器、防具、職業飾品各 1 張。沒開放的卡會被忽略，其餘格子仍由白板卡補滿。
  * 2. 白板卡的張數：每次補在「目前招式張數最少」的連擊值，讓 1~9 盡量平均；效果卡集中的連擊值可以多幾張。
  * 3. 同一個連擊值挑哪幾種白板卡，由角色的傾向（偏攻、偏守、均衡）決定。
  * 想調整某角色的風格，改下面的 profiles；牌組驗證與組成由測試把關。
@@ -40,11 +40,11 @@ const TRINKETS: Record<string, string> = {
   遊俠: '瞄準器',
   法師: '元素法典',
 };
-/** 所有角色都放 1 張的共用武器與防具 */
-const COMMON_GEAR = ['木棍', '布甲'];
+/** 法師用四方聖杖搭配聖獸，其他角色使用共用武器 */
+const MAGE_WEAPON = '四方聖杖';
 /** 生命藥水的張數；連擊值 5 已經塞滿效果卡的角色放 1 張 */
 const POTION = '生命藥水';
-const potionCopies = (charId: string): number => (['勇者', '後人', '商人', '遊俠'].includes(charId) ? 1 : 2);
+const potionCopies = (charId: string): number => (['勇者', '後人', '商人', '遊俠', '法師'].includes(charId) ? 1 : 2);
 
 /** 取得角色的預設牌組（卡名陣列：先是固定放入的卡，再是白板卡依連擊值排序） */
 export function presetDeck(charId: string): string[] {
@@ -63,9 +63,10 @@ export function presetDeck(charId: string): string[] {
     if (c.kind !== 'move' || c.cls !== ch.cls || isVanilla(c) || isExCardId(c.id)) continue;
     addCopies(c.id, COPY_OVERRIDES[charId]?.[c.id] ?? EFFECT_COPIES);
   }
-  // 再補共用的生命藥水，以及武器、防具、飾品
+  // 再補生命藥水，以及武器、防具、飾品
   addCopies(POTION, potionCopies(charId));
-  for (const id of [...COMMON_GEAR, TRINKETS[charId]]) addCopies(id, 1);
+  const weapon = charId === '法師' && ALL_CARDS.some((c) => c.id === MAGE_WEAPON && isCardEnabled(c)) ? MAGE_WEAPON : '木棍';
+  for (const id of [weapon, '布甲', TRINKETS[charId]]) addCopies(id, 1);
 
   // 招式的連擊值分布：裝備的連擊值是 0，不算
   const perCombo = Array.from({ length: 10 }, () => 0);

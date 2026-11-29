@@ -1,8 +1,8 @@
 import { isExCardId } from '../../data/exCards';
 import { canPay, chooseX, faceUpExp, pay } from '../cost';
-import { hasExpEffect } from '../effects';
+import { drawByEffect, hasExpEffect } from '../effects';
 import { defineSource, lasting, slot, type EffectSource } from '../effectKit';
-import { activate, awakened, chooseCards, confirm, data, directHit, discard, draw, log, move, newCard, pname, recover, settle, Z, type GameCtx, type Gen } from '../ops';
+import { activate, awakened, chooseCards, confirm, data, directHit, discard, log, move, newCard, pname, recover, settle, Z, type GameCtx, type Gen } from '../ops';
 import { other, type CardInst, type PlayerId } from '../types';
 
 /** 可以放到最前方的表側經驗：已經在經驗區最前方的那張不用選 */
@@ -76,7 +76,7 @@ export const 交涉 = defineSource({
         if (x === 0) return;
         activate(g, p, c.self!);
         yield* pay(g, p, { cover: x });
-        yield* draw(g, p, x);
+        yield* drawByEffect(g, p, x);
         const put = yield* chooseCards(g, p, `【交涉】選擇 ${x} 張手牌放到牌組底`, Z(g, p, 'hand'), x, x);
         for (const card of put) move(g, card, 'deck', 'bottom');
         log(g, `【交涉】抽 ${x}，並將 ${put.length} 張手牌放到牌組底`);
@@ -121,7 +121,7 @@ const coverReaction = (id: string, text: string, react: (g: GameCtx, p: PlayerId
 export const 低價買進 = coverReaction('低價買進', '回復 1', (g, p) => void recover(g, p, 1));
 // 高價賣出（商人）：[經] 此卡被蓋成裏側時，抽 1
 export const 高價賣出 = coverReaction('高價賣出', '抽 1', function* (g, p) {
-  yield* draw(g, p, 1);
+  yield* drawByEffect(g, p, 1);
 });
 
 // 公開資訊（商人）：[經] 當此卡被蓋為裏側時，翻開最多 3 張我方裏側經驗，然後捨棄此卡
