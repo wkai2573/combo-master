@@ -307,6 +307,12 @@
     },
     "X6": {
       "template": "ex-buff"
+    },
+    "X7": {
+      "template": "ex-buff"
+    },
+    "X8": {
+      "template": "ex-buff"
     }
   }
 }

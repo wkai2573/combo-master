@@ -101,16 +101,19 @@ describe('卡表草稿', () => {
   });
 
   it('接受未發過的暫領編號，撞號時改領並保留檔內另一張卡的暫領號', () => {
+    const lastIssued = cardTable.uidSeq.A;
+    const reserved = `A${lastIssued + 1}`;
+    const reassigned = `A${lastIssued + 2}`;
     const diff = diffOf({ additions: [
-      { uid: 'A91', card: newCard },
-      { uid: 'A92', card: { ...newCard, id: '另一張新卡', name: '另一張新卡' } },
+      { uid, card: newCard },
+      { uid: reserved, card: { ...newCard, id: '另一張新卡', name: '另一張新卡' } },
     ] });
     const { table, notes } = applyDiff(cardTable, diff);
-    expect(table.uids).toMatchObject({ A92: '另一張新卡', A93: newCard.id });
-    expect(table.uidSeq.A).toBe(93);
-    expect(Object.keys(table.uids).filter((key) => key.startsWith('A')).slice(-2)).toEqual(['A92', 'A93']);
+    expect(table.uids).toMatchObject({ [reserved]: '另一張新卡', [reassigned]: newCard.id });
+    expect(table.uidSeq.A).toBe(lastIssued + 2);
+    expect(Object.keys(table.uids).filter((key) => key.startsWith('A')).slice(-2)).toEqual([reserved, reassigned]);
     expect(table.added.find((entry) => entry.id === newCard.id)).toEqual({ ...newCard, textPending: true });
-    expect(notes).toContainEqual(expect.stringContaining('A91 → A93'));
+    expect(notes).toContainEqual(expect.stringContaining(`${uid} → ${reassigned}`));
     expect(() => applyDiff(cardTable, { ...diff, additions: [diff.additions[0], diff.additions[0]] })).toThrow('編號重複');
   });
 
@@ -184,11 +187,11 @@ describe('卡表草稿', () => {
   });
 
   it('已匯入的新增與刪除在新版基準上不再重複列為草稿', () => {
-    const addition = { uid: 'A91', card: newCard };
+    const addition = { uid: nextCardUid(cardTable, newCard.kind, []), card: newCard };
     const addDraft = { ...emptyDraft(), additions: [addition] };
     const added = applyDiff(cardTable, makeDiff(cardTable, addDraft, '0.63.1')).table;
     expect(realignDraft(added, addDraft).draft).toEqual(emptyDraft());
-    const deleteDraft = { ...emptyDraft(), deletions: [{ uid: 'A92', id: newCard.id }] };
+    const deleteDraft = { ...emptyDraft(), deletions: [{ uid: addition.uid, id: newCard.id }] };
     const removed = applyDiff(added, makeDiff(added, deleteDraft, '0.64.0')).table;
     expect(realignDraft(removed, deleteDraft).draft).toEqual(emptyDraft());
   });

@@ -21,6 +21,14 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.87.1',
+    date: '2026-11-29',
+    items: [
+      { type: 'add', text: '為 Ex-朱雀與 Ex-青龍補上專屬插畫。' },
+      { type: 'fix', text: '統一 Ex-朱雀的抽牌回復效果用語。' },
+    ],
+  },
+  {
     version: '0.87.0',
     date: '2026-11-29',
     items: [

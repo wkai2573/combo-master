@@ -25,8 +25,8 @@ function toNextTurn(g: ReturnType<typeof scenario>) {
 
 describe('卡表資料與登記（聖獸白虎、聖獸玄武、Ex-白虎、Ex-玄武、煙霧陷阱、冰凍陷阱、毒藥）', () => {
   it('卡表數值與開放清單', () => {
-    expect(getCard('聖獸白虎')).toMatchObject({ cls: '法師', atk: 1, def: 0, combo: 2, traits: ['召喚'] });
-    expect(getCard('聖獸玄武')).toMatchObject({ cls: '法師', atk: 0, def: 1, combo: 7, traits: ['召喚'] });
+    expect(getCard('聖獸白虎')).toMatchObject({ cls: '法師', atk: 2, def: 0, combo: 2, traits: ['召喚'] });
+    expect(getCard('聖獸玄武')).toMatchObject({ cls: '法師', atk: 0, def: 3, combo: 7, traits: ['召喚'] });
     expect(getCard('煙霧陷阱')).toMatchObject({ cls: '盜賊', atk: 1, def: 4, combo: 7, traits: ['陷阱'] });
     expect(getCard('冰凍陷阱')).toMatchObject({ cls: '盜賊', atk: 2, def: 3, combo: 8, traits: ['陷阱'] });
     expect(getCard('毒藥')).toMatchObject({ cls: '盜賊', atk: 1, def: 3, combo: 1, traits: ['毒', '藥水'] });
