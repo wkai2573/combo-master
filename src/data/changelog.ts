@@ -21,6 +21,16 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.90.1',
+    date: '2026-12-04',
+    items: [
+      { type: 'change', text: '重繪迅捷充能與 Ex-迅捷充能，讓綠色十字星能量球環繞奔跑中的遊俠。' },
+      { type: 'change', text: '完成毒素、快速組裝、潛入暗影、回收箭矢、0利率的卡表文字與卡面。' },
+      { type: 'change', text: '完成弩砲、追擊戰衣、森林之后、黃金守則的卡表文字與卡面。' },
+      { type: 'change', text: '完成 Ex-耐力充能、Ex-智慧充能、Ex-靈巧充能、Ex-先手優勢的卡表文字與卡面。' },
+    ],
+  },
+  {
     version: '0.90.0',
     date: '2026-12-04',
     items: [

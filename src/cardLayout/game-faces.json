@@ -272,6 +272,21 @@
     "A93": {
       "template": "move"
     },
+    "A95": {
+      "template": "move"
+    },
+    "A96": {
+      "template": "move"
+    },
+    "A97": {
+      "template": "move"
+    },
+    "A98": {
+      "template": "move"
+    },
+    "A99": {
+      "template": "move"
+    },
     "E1": {
       "template": "equipment"
     },
@@ -299,6 +314,18 @@
     "E9": {
       "template": "equipment"
     },
+    "E10": {
+      "template": "equipment"
+    },
+    "E11": {
+      "template": "equipment"
+    },
+    "E12": {
+      "template": "equipment"
+    },
+    "E13": {
+      "template": "equipment"
+    },
     "X1": {
       "template": "ex-move"
     },
@@ -321,6 +348,18 @@
       "template": "ex-buff"
     },
     "X8": {
+      "template": "ex-buff"
+    },
+    "X9": {
+      "template": "ex-buff"
+    },
+    "X10": {
+      "template": "ex-buff"
+    },
+    "X11": {
+      "template": "ex-buff"
+    },
+    "X12": {
       "template": "ex-buff"
     }
   }
