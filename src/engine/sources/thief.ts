@@ -1,7 +1,7 @@
 import { canPay, chooseX, pay } from '../cost';
 import { defineSource, lasting, slot } from '../effectKit';
 import { drawByEffect } from '../effects';
-import { activate, awakened, chooseCards, combatZone, data, discard, isFirst, log, move, newCard, placeExInBuff, pname, isMoveStackTop, topOfZone, Z, type GameCtx } from '../ops';
+import { activate, awakened, chooseCards, combatZone, data, discard, isFirst, log, move, newCard, pname, isMoveStackTop, topOfZone, Z, type GameCtx } from '../ops';
 import { other, type PlayerId } from '../types';
 
 // ───────────────────────── 卡片 ─────────────────────────
@@ -112,28 +112,6 @@ export const 二刀連擊 = defineSource({
   ask: { pursuitBonus: (c) => (isMoveStackTop(c.g, c.self) ? 1 : 0) },
 });
 
-/** 我方增益區目前的 Ex-狂怒 張數 */
-export const exRageCount = (g: GameCtx, p: PlayerId): number => Z(g, p, 'buff').filter((c) => c.id === 'Ex-狂怒').length;
-
-// 狂怒（盜賊）：
-//   [發_蓋2] 將 1 張 [Ex-狂怒] 放入我方增益區（放入時，增益區裡所有 Ex-狂怒 的持續時間指示物歸零重算）
-//   [頂] 我方 +2X+0。X＝我方增益區的 [Ex-狂怒] 數量；只有位於招式卡疊最上方時才算
-export const 狂怒 = defineSource({
-  id: '狂怒',
-  at: 'moves',
-  on: {
-    onPlay: (c) => c.effect({ label: '【狂怒】將 1 張 Ex-狂怒 放入增益區（蓋2）', cost: { cover: 2 } }, () => {
-      placeExInBuff(c.g, c.p, 'Ex-狂怒');
-      log(c.g, `【狂怒】${pname(c.g, c.p)} 將 [Ex-狂怒] 放入增益區，Ex-狂怒的持續時間重新計算`);
-    }),
-  },
-  ask: { flatAtk: (c) => (isMoveStackTop(c.g, c.self) ? 2 * exRageCount(c.g, c.p) : 0) },
-});
-
-// Ex-狂怒：持續回合 2，放在增益區。計時（增益階段開始 +1、到期移除遊戲）與放置時重設指示物都是引擎對增益區 Ex 卡的通則，
-// 效果由狂怒的 [頂] 讀它的張數；這個條目登記它待在增益區，讓引擎同步計時與效果判定
-export const Ex狂怒 = defineSource({ id: 'Ex-狂怒', at: 'buff' });
-
 /** 手中特徵為「毒」或「藥水」任一的卡 */
 const poisonHand = (g: GameCtx, p: PlayerId) => Z(g, p, 'hand').filter((card) => data(card).traits.some((t) => t === '毒' || t === '藥水'));
 
@@ -164,7 +142,7 @@ export const 毒藥 = defineSource({
   },
 });
 
-// 煙霧陷阱（盜賊）：[頂] 當對方出招時，將此卡放到我方招式疊最下方。強制；位於最上方才觸發。
+// 煙霧陷阱（盜賊）：[頂] 當對方出招時，將此卡放到招式疊最下方。強制；位於最上方才觸發。
 // 只改疊的順序：其餘規則照疊的最新狀態算，新的最上方卡的頂部效果接手，歸還時也依新的疊序進入經驗區。
 // 疊裡只有它一張時它本來就在最下方，不必也沒有東西可動，不發動
 export const 煙霧陷阱 = defineSource({
@@ -172,7 +150,7 @@ export const 煙霧陷阱 = defineSource({
   at: 'moves',
   on: {
     onFoePlay: (c) => c.effect(
-      { label: '【煙霧陷阱】將此卡放到我方招式疊最下方', mandatory: true, when: () => isMoveStackTop(c.g, c.self) && (c.self?.zone === 'stunt' || Z(c.g, c.p, 'moves').length >= 2) },
+      { label: '【煙霧陷阱】將此卡放到招式疊最下方', mandatory: true, when: () => isMoveStackTop(c.g, c.self) && (c.self?.zone === 'stunt' || Z(c.g, c.p, 'moves').length >= 2) },
       () => {
         activate(c.g, c.p, c.self!);
         move(c.g, c.self!, 'moves', 'bottom');
@@ -278,4 +256,4 @@ export const 狩獵印記 = defineSource({
   },
 });
 
-export const THIEF_SOURCES = [伏擊, 順手牽羊, 卸除鎧甲, 塗毒, 毒藥, 煙霧陷阱, 冰凍陷阱, 幸運兔腳, 二刀連擊, 狂怒, Ex狂怒, 刺客, 先人, 狩獵印記];
+export const THIEF_SOURCES = [伏擊, 順手牽羊, 卸除鎧甲, 塗毒, 毒藥, 煙霧陷阱, 冰凍陷阱, 幸運兔腳, 二刀連擊, 刺客, 先人, 狩獵印記];

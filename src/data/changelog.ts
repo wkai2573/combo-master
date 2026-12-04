@@ -21,6 +21,16 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.90.0',
+    date: '2026-12-04',
+    items: [
+      { type: 'change', text: '狂怒改名為迅捷充能，調整為弓箭手招式，連擊值 6、攻擊力 2、防禦力 3。位於招式疊最上方時，每張 Ex-迅捷充能提供 +1+0。' },
+      { type: 'change', text: 'Ex-狂怒改名為 Ex-迅捷充能。我方增益區每次放置同名卡會重設持續時間，破格容量上限 +1 的效果只計一次。' },
+      { type: 'change', text: '調整煙霧陷阱的效果文字。' },
+      { type: 'change', text: '卡表收錄毒素、快速組裝、潛入暗影、回收箭矢、0利率、有價無市、弩砲、追擊戰衣、森林之后、黃金守則、Ex-耐力充能、Ex-智慧充能、Ex-靈巧充能、Ex-先手優勢與關鍵字「唯一」。新卡尚未開放。' },
+    ],
+  },
+  {
     version: '0.89.1',
     date: '2026-11-29',
     items: [

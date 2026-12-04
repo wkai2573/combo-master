@@ -1,7 +1,8 @@
+import { getCard } from '../../data/cards';
 import { parseCardText } from '../../data/cardText';
 import { defineSource, lasting, slot } from '../effectKit';
 import { drawByEffect } from '../effects';
-import { activate, awakened, chooseCards, data, discard, log, move, pname, recover, isMoveStackTop, Z, type GameCtx } from '../ops';
+import { activate, awakened, chooseCards, data, discard, log, move, placeExInBuff, pname, recover, isMoveStackTop, Z, type GameCtx } from '../ops';
 import type { CardInst, PlayerId } from '../types';
 
 // 遊俠：當我方覺醒時，可以抽 2；瞄準上限 1，覺醒時 2
@@ -189,4 +190,31 @@ export const 穿雲箭 = defineSource({
   },
 });
 
-export const ARCHER_SOURCES = [遊俠, 瞄準器, 二連矢, 狙擊蓄力, 狙擊印記, 魅影射擊, 地雷陷阱, 生命偷取, 追跡箭矢, 箭雨, 天譴之箭, 穿雲箭];
+const swiftChargeExId = 'Ex-狂怒';
+const swiftCharges = (g: GameCtx, p: PlayerId) => Z(g, p, 'buff').filter((card) => card.id === swiftChargeExId);
+
+// A76 迅捷充能保留原本的內部 id，對應既有牌組與卡面。
+export const 迅捷充能 = defineSource({
+  id: '狂怒',
+  at: 'moves',
+  on: {
+    onPlay: (c) => {
+      const name = data(c.self!).name;
+      const exName = getCard(swiftChargeExId).name;
+      return c.effect({ label: `【${name}】將 1 張 [${exName}] 放入增益區（蓋2）`, cost: { cover: 2 } }, () => {
+        placeExInBuff(c.g, c.p, swiftChargeExId);
+        log(c.g, `【${name}】${pname(c.g, c.p)} 將 [${exName}] 放入增益區，持續時間重新計算`);
+      });
+    },
+  },
+  ask: { flatAtk: (c) => isMoveStackTop(c.g, c.self) ? swiftCharges(c.g, c.p).length : 0 },
+});
+
+// X4 的同名卡可以並存。只由增益區最早的一張提供「唯一」的容量加成。
+export const Ex迅捷充能 = defineSource({
+  id: swiftChargeExId,
+  at: 'buff',
+  ask: { breakCapacityBonus: (c) => Z(c.g, c.p, 'buff').find((card) => card.id === swiftChargeExId) === c.self ? 1 : 0 },
+});
+
+export const ARCHER_SOURCES = [遊俠, 瞄準器, 二連矢, 狙擊蓄力, 狙擊印記, 魅影射擊, 地雷陷阱, 生命偷取, 追跡箭矢, 箭雨, 天譴之箭, 穿雲箭, 迅捷充能, Ex迅捷充能];

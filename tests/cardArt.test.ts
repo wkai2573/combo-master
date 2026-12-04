@@ -6,11 +6,15 @@ import { cardTable } from '../src/data/cardTableData';
 import { ALL_CARDS } from '../src/data/cards';
 import { isExCardId } from '../src/data/exCards';
 import { isCardEnabled, isVanilla } from '../src/data/enabledCards';
+import { hasEffect } from '../src/engine/effects';
 import { CardArt } from '../src/ui/components/CardArt';
 import { CARD_ART } from '../src/ui/components/cardArtGlyphs';
 
-// 白板卡是花色加數字，不在這裡；開放的效果卡與 Ex 卡每張都要有自己的圖
-const needArt = ALL_CARDS.filter((c) => !isVanilla(c) && (isCardEnabled(c) || isExCardId(c.id)));
+// 開放的效果卡與可能進入對戰的 Ex 卡都要有專屬插畫。
+const activeExNames = new Set(ALL_CARDS.filter(isCardEnabled)
+  .flatMap((card) => [...card.text.matchAll(/\[(Ex-[^\]]+)\]/g)].map((match) => match[1])));
+const needArt = ALL_CARDS.filter((c) => !isVanilla(c)
+  && (isCardEnabled(c) || (isExCardId(c.id) && (hasEffect(c.id) || activeExNames.has(c.name)))));
 const artwork = needArt.map((card) => {
   const markup = renderToStaticMarkup(createElement(CardArt, { id: card.id, card }));
   const portrait = markup.match(/<img\b[^>]*\bsrc="([^"]+)"/)?.[1];
@@ -18,7 +22,7 @@ const artwork = needArt.map((card) => {
 });
 
 describe('效果卡的卡圖', () => {
-  it('每張開放的效果卡與 Ex 卡都有專屬卡圖', () => {
+  it('每張開放的效果卡與對戰用 Ex 卡都有專屬卡圖', () => {
     expect(needArt.length).toBeGreaterThanOrEqual(39);
     const missing = artwork.filter(({ portrait, glyph }) => !portrait && !glyph).map(({ name }) => name);
     expect(missing).toEqual([]);

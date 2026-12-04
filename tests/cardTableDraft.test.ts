@@ -321,7 +321,7 @@ describe('角色、關鍵字與 Ex 卡', () => {
     const rageUid = Object.keys(cardTable.uids).find((uid) => cardTable.uids[uid] === rage.id)!;
     const edited = applyDiff(cardTable, diffOf({ edits: [
       { uid: rageUid, field: 'kind', base: rage.kind, value: 'buff' },
-      { uid: rageUid, field: 'text', base: rage.text, value: '當我方增益區放置 [Ex-狂怒] 時，此卡上的持續時間指示物全部移除。' },
+      { uid: rageUid, field: 'text', base: rage.text, value: `當我方增益區放置 [${rage.name}] 時，此卡上的持續時間指示物全部移除。` },
     ] }));
     expect(edited.table.exCards.find(({ id }) => id === rage.id)).toMatchObject({ kind: 'buff', duration: 2 });
   });
