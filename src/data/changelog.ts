@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.92.2',
+    date: '2026-12-05',
+    items: [
+      { type: 'fix', text: '重繪弩砲，讓造型、線條和配色與遊俠卡圖一致。' },
+    ],
+  },
+  {
     version: '0.92.1',
     date: '2026-12-05',
     items: [
