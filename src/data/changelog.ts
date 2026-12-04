@@ -21,6 +21,14 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.92.1',
+    date: '2026-12-05',
+    items: [
+      { type: 'fix', text: '弩砲的插畫改為架在底座上的大型十字弓。' },
+      { type: 'fix', text: '統一 0利率、有價無市與有市無價中商人的黑色手臂造型。' },
+    ],
+  },
+  {
     version: '0.92.0',
     date: '2026-12-05',
     items: [
