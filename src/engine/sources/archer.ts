@@ -1,8 +1,9 @@
 import { getCard } from '../../data/cards';
 import { parseCardText } from '../../data/cardText';
+import { canPay, chooseX, pay } from '../cost';
 import { defineSource, lasting, slot } from '../effectKit';
-import { drawByEffect } from '../effects';
-import { activate, awakened, chooseCards, data, discard, log, move, placeExInBuff, pname, recover, isMoveStackTop, Z, type GameCtx } from '../ops';
+import { discardCards, drawByEffect } from '../effects';
+import { activate, awakened, chooseCards, combatZone, data, isMoveStackTop, log, move, placeExInBuff, pname, recover, topOfZone, Z, type GameCtx } from '../ops';
 import type { CardInst, PlayerId } from '../types';
 
 // 遊俠：當我方覺醒時，可以抽 2；瞄準上限 1，覺醒時 2
@@ -143,7 +144,7 @@ export const 箭雨 = defineSource({
         const { g, p } = c;
         activate(g, p, c.self!);
         const dropped = yield* chooseCards(g, p, '【箭雨】選擇手中 2 張持有 [追] 效果的卡捨棄', handPursuitCards(g, p), 2, 2);
-        for (const card of dropped) discard(g, card);
+        yield* discardCards(g, dropped);
         箭雨狀態.of(g, p).plus++;
         log(g, `【箭雨】${pname(g, p)} 捨棄 ${dropped.map((card) => `【${data(card).name}】`).join('')}，追擊+1`);
       },
@@ -217,4 +218,45 @@ export const Ex迅捷充能 = defineSource({
   ask: { breakCapacityBonus: (c) => Z(c.g, c.p, 'buff').find((card) => card.id === swiftChargeExId) === c.self ? 1 : 0 },
 });
 
-export const ARCHER_SOURCES = [遊俠, 瞄準器, 二連矢, 狙擊蓄力, 狙擊印記, 魅影射擊, 地雷陷阱, 生命偷取, 追跡箭矢, 箭雨, 天譴之箭, 穿雲箭, 迅捷充能, Ex迅捷充能];
+const 回收箭矢 = defineSource({
+  id: '回收箭矢',
+  at: 'moves',
+  on: {
+    onPlay: (c) => {
+      const targets = () => Z(c.g, c.p, 'discard').filter(hasPursuitEffect);
+      return c.effect({ label: '【回收箭矢】蓋 X，回收 X 張持有 [追] 效果的卡', when: () => targets().length > 0 && canPay(c.g, c.p, { cover: 1 }) }, function* () {
+        const { g, p } = c;
+        const x = yield* chooseX(g, p, c.self!, Math.min(3, targets().length), '蓋 X 張經驗，回收 X 張持有 [追] 效果的卡');
+        if (x === 0) return;
+        activate(g, p, c.self!);
+        yield* pay(g, p, { cover: x });
+        const cards = yield* chooseCards(g, p, `【回收箭矢】選擇 ${x} 張持有 [追] 效果的卡`, targets(), x, x);
+        for (const card of cards) if (card.zone === 'discard') move(g, card, 'hand');
+        log(g, `【回收箭矢】${pname(g, p)} 將 ${cards.length} 張卡從棄牌區加入手牌`);
+      });
+    },
+  },
+});
+
+const 弩砲 = defineSource({
+  id: '弩砲',
+  at: 'gear',
+  ask: {
+    blockFoeMove: (c, candidate) => {
+      const top = topOfZone(c.g, c.p);
+      return !!top && hasPursuitEffect(top) && data(top).combo === data(candidate).combo;
+    },
+  },
+});
+
+const 追擊戰衣 = defineSource({
+  id: '追擊戰衣',
+  at: 'gear',
+  ask: {
+    pursuitAlwaysFails: () => true,
+    flatDef: (c) => combatZone(c.g, c.p).filter(hasPursuitEffect).length,
+  },
+});
+
+export const ARCHER_SOURCES = [遊俠, 瞄準器, 二連矢, 狙擊蓄力, 狙擊印記, 魅影射擊, 地雷陷阱, 生命偷取, 追跡箭矢, 箭雨, 天譴之箭, 穿雲箭, 迅捷充能, Ex迅捷充能,
+  回收箭矢, 弩砲, 追擊戰衣];

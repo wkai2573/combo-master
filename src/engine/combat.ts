@@ -4,7 +4,7 @@ import {
   order, pname, takeDamage, Z, type GameCtx, type Gen,
 } from './ops';
 import { canPay, pay } from './cost';
-import { drawByEffect, fire, fireEach, moveRules, query } from './effects';
+import { drawByEffect, fire, fireDiscarded, fireEach, moveRules, query } from './effects';
 import { NO_MOVE_RULES } from './effectKit';
 import { checkWin } from './win';
 import { other, type CardInst, type PlayerId } from './types';
@@ -28,10 +28,14 @@ export function playables(g: GameCtx, p: PlayerId, opening = false): CardInst[] 
   const { combos, used, limit } = breakCapacityStatus(g, p);
   return cands.filter((c) => {
     const rules = moveRules(c.id);
-    if (rules.openingOnly && !opening) return false;
+    if ((rules.openingOnly && !opening) || isMoveBlocked(g, p, c)) return false;
     if (rules.playCover > 0 && !canPay(g, p, { cover: rules.playCover })) return false;
     return inRange(g, p, c) && used + Number(combos.has(data(c).combo)) <= limit;
   });
+}
+
+function isMoveBlocked(g: GameCtx, p: PlayerId, card: CardInst): boolean {
+  return query(g, p, 'blockOwnMove', card) || query(g, other(p), 'blockFoeMove', card);
 }
 
 export function breakCapacityStatus(g: GameCtx, p: PlayerId) {
@@ -51,7 +55,7 @@ export function addBreakCapacity(g: GameCtx, p: PlayerId, count: number): void {
 
 // ───────────────────────── 出招 ─────────────────────────
 
-export function* playMove(g: GameCtx, p: PlayerId, card: CardInst, opening: boolean, zone: 'moves' | 'stunt' = 'moves'): Gen {
+export function* playMove(g: GameCtx, p: PlayerId, card: CardInst, opening: boolean, zone: 'moves' | 'stunt' = 'moves', stuntCost?: CardInst): Gen {
   move(g, card, zone, 'top');
   g.state.flags.played[p]++;
   const action = zone === 'stunt' ? '特技出招' : opening ? '先手出招' : '出招';
@@ -59,6 +63,8 @@ export function* playMove(g: GameCtx, p: PlayerId, card: CardInst, opening: bool
   const cd = data(card);
   mark(g, `${pname(g, p)} ${action}【${cd.name}】　攻${cd.atk}　連擊${cd.combo}　守${cd.def}`,
     { type: 'play', player: p, uid: card.uid });
+  if (stuntCost) yield* fireDiscarded(g, [stuntCost]);
+  yield* fire(g, p, 'beforeMyPlay', { card });
 
   // 出招時必須支付的費用（嘲諷的蓋2）：先付，再處理出招時的效果
   const playCover = moveRules(card.id).playCover;
@@ -87,7 +93,7 @@ export function* playMove(g: GameCtx, p: PlayerId, card: CardInst, opening: bool
 
 /** 這張卡被翻出做追擊判定時會不會成功：必須是招式；追擊判定失敗的卡一律失敗，必定成功的卡一律成功，其餘看連擊值在不在範圍內 */
 export function pursuitWouldSucceed(g: GameCtx, p: PlayerId, card: CardInst): boolean {
-  if (data(card).kind !== 'move') return false;
+  if (data(card).kind !== 'move' || query(g, p, 'pursuitAlwaysFails')) return false;
   const rules = moveRules(card.id);
   return !rules.pursuitFails && (rules.pursuitSucceeds || !inRange(g, p, card));
 }
@@ -119,9 +125,9 @@ export function* judge(g: GameCtx, p: PlayerId, card: CardInst): Gen<boolean> {
   }
   log(g, '追擊判定失敗，該卡加入手中');
   move(g, card, 'hand');
-  const failReason = isMove
-    ? `【${cd.name}】的連擊值 ${cd.combo} 在範圍內`
-    : `【${cd.name}】為非招式卡`;
+  const failReason = !isMove ? `【${cd.name}】為非招式卡`
+    : query(g, p, 'pursuitAlwaysFails') || moveRules(card.id).pursuitFails ? '效果使追擊判定必定失敗'
+      : `【${cd.name}】的連擊值 ${cd.combo} 在範圍內`;
   mark(g, `追擊失敗：${failReason}，加入手中`,
     { type: 'flipResult', player: p, cardId: card.id, ok: false });
   return false;
@@ -408,11 +414,12 @@ function stuntCosts(g: GameCtx, p: PlayerId, card: CardInst): CardInst[] {
   const printed = data(card);
   if (!hand.includes(card) || printed.kind !== 'move') return [];
   const rules = moveRules(card.id);
-  if (rules.openingOnly || !canPay(g, p, { cover: rules.playCover })) return [];
+  if (rules.openingOnly || isMoveBlocked(g, p, card) || !canPay(g, p, { cover: rules.playCover })) return [];
   // 裝備與增益資料以 0 填補未印在卡面上的連擊值。
   return hand.filter((cost) => {
     const payment = data(cost);
-    return cost !== card && payment.combo === printed.combo && (payment.kind === 'move' || payment.combo !== 0);
+    const sameCombo = payment.combo === printed.combo && (payment.kind === 'move' || payment.combo !== 0);
+    return cost !== card && (sameCombo || payment.traits.includes(rules.stuntCostTrait));
   });
 }
 
@@ -426,8 +433,10 @@ function* chooseStunt(g: GameCtx, p: PlayerId, candidates: CardInst[]): Gen<[Car
   if (!card) return;
   const costs = stuntCosts(g, p, card);
   if (costs.length === 0) return;
+  const trait = moveRules(card.id).stuntCostTrait;
+  const payment = trait ? `同連擊值或「${trait}」手牌` : '同連擊值手牌';
   const [costKey] = yield* ask(g, {
-    player: p, title: `特技出招：選擇要為「${data(card).name}」捨棄的同連擊值手牌`, min: 1, max: 1,
+    player: p, title: `特技出招：選擇要為「${data(card).name}」捨棄的${payment}`, min: 1, max: 1,
     options: [...costs.map((c) => cardOpt(c, p)), cancel],
   });
   const cost = costs.find((c) => `c${c.uid}` === costKey);
@@ -462,7 +471,7 @@ function* counter(g: GameCtx, p: PlayerId, previous: CardInst | undefined): Gen<
       const [cost, card] = pair;
       discard(g, cost);
       log(g, `${pname(g, p)} 捨棄「${data(cost).name}」支付特技出招代價`);
-      yield* playMove(g, p, card, false, 'stunt');
+      yield* playMove(g, p, card, false, 'stunt', cost);
       return card;
     }
     const card = normal.find((c) => `c${c.uid}` === key);

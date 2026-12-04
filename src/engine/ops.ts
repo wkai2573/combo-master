@@ -76,10 +76,11 @@ export function awakened(g: GameCtx, p: PlayerId): boolean {
   return Z(g, p, 'exp').length >= charOf(g, p).expReq;
 }
 
-export function newCard(g: GameCtx, id: string, owner: PlayerId, zone: ZoneName): CardInst {
+export function newCard(g: GameCtx, id: string, owner: PlayerId, zone: ZoneName, position: 'front' | 'back' = 'back'): CardInst {
   const c: CardInst = { uid: g.nextUid++, id, owner, zone, covered: false, counters: 0 };
   g.touched++;
-  Z(g, owner, zone).push(c);
+  if (position === 'front') Z(g, owner, zone).unshift(c);
+  else Z(g, owner, zone).push(c);
   return c;
 }
 
@@ -132,18 +133,6 @@ export function move(g: GameCtx, card: CardInst, to: ZoneName, pos: 'top' | 'bot
 }
 
 export const discard = (g: GameCtx, card: CardInst) => move(g, card, 'discard');
-
-/** 直擊X：把牌組上方 X 張卡移入棄牌區（不經過防禦）。回傳實際張數 */
-export function directHit(g: GameCtx, p: PlayerId, n: number): number {
-  const deck = Z(g, p, 'deck');
-  let done = 0;
-  while (done < n && deck.length > 0) {
-    discard(g, deck[0]);
-    done++;
-  }
-  if (done > 0) log(g, `${pname(g, p)} 受到直擊 ${done}（牌組上方放入棄牌區）`);
-  return done;
-}
 
 export function toExp(g: GameCtx, card: CardInst) {
   move(g, card, 'exp');

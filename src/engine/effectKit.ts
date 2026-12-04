@@ -24,7 +24,9 @@ export type Place = ZoneName | 'char' | 'lasting';
 
 /** 事件型時機，處理器除了共通的 Ctx 之外收到的欄位 */
 export interface Events {
+  beforeTurnStart: Record<never, never>;
   turnStart: Record<never, never>;
+  turnEnd: Record<never, never>;
   onPass: Record<never, never>;
   /** 對方收招的當下，問收招者的對手；含被迫收招 */
   onFoePass: Record<never, never>;
@@ -47,6 +49,9 @@ export interface Events {
   onPlay: { card: CardInst };
   onPursuitCard: { card: CardInst };
   onCovered: { card: CardInst };
+  onDiscarded: { card: CardInst };
+  onPoisonFoe: { count: number };
+  beforeMyPlay: { card: CardInst };
   /** 我方打出招式時：每次出招都問出招的玩家。那張招式已放上戰鬥區，也在它自己的打出時效果結算之後；含先手步驟 */
   onMyPlay: { card: CardInst };
   /** 對方出招時：每次出招都問出招者的對手。那張招式已放上戰鬥區，也在它自己的打出時效果結算之後；含先手步驟 */
@@ -55,12 +60,14 @@ export interface Events {
 export type EventKey = keyof Events;
 
 /** 呼叫 fire 時傳入的參數。主體型時機傳主體；被蓋成裏側一次可能有多張 */
-export type FireArgs = { [K in EventKey]: K extends 'onCovered' ? { cards: CardInst[] } : Events[K] };
+export type FireArgs = { [K in EventKey]: K extends 'onCovered' | 'onDiscarded' ? { cards: CardInst[] } : Events[K] };
 export type FireArgList<K extends EventKey> = Record<never, never> extends FireArgs[K] ? [arg?: FireArgs[K]] : [arg: FireArgs[K]];
 
 /** 觸發窗口的標題；只有同一窗口有兩個以上可發動的效果時，玩家才看得到 */
 export const EVENT_TITLES: Record<EventKey, string> = {
+  beforeTurnStart: '決定先攻時',
   turnStart: '回合開始',
+  turnEnd: '回合結束',
   onPass: '收招時',
   onFoePass: '對方收招時',
   afterBurst: '爆發後',
@@ -76,6 +83,9 @@ export const EVENT_TITLES: Record<EventKey, string> = {
   onPursuitCard: '成為追擊卡時',
   onPursuitSuccess: '追擊成功時',
   onCovered: '被蓋成裏側',
+  onDiscarded: '進入棄牌區',
+  onPoisonFoe: '對方因我方效果獲得中毒',
+  beforeMyPlay: '我方出招時',
   onMyPlay: '我方出招時',
   onFoePlay: '對方出招時',
 };
@@ -86,6 +96,7 @@ export const SUBJECTS: { [K in EventKey]?: (arg: FireArgs[K]) => CardInst[] } = 
   onPlay: (a) => [a.card],
   onPursuitCard: (a) => [a.card],
   onCovered: (a) => a.cards,
+  onDiscarded: (a) => a.cards,
 };
 
 // ───────────────────────── 查詢 ─────────────────────────
@@ -102,6 +113,10 @@ export interface Queries {
   aimLevel: number;
   /** 追擊次數加成（加總） */
   pursuitBonus: number;
+  pursuitAlwaysFails: boolean;
+  firstPriority: number;
+  blockOwnMove: boolean;
+  blockFoeMove: boolean;
   /** 在場期間提供的破格容量上限（加總） */
   breakCapacityBonus: number;
   /** 總攻擊、總防禦的平面加減（加總） */
@@ -128,6 +143,10 @@ export interface QueryArgs {
   aimLimit: [];
   aimLevel: [];
   pursuitBonus: [];
+  pursuitAlwaysFails: [];
+  firstPriority: [];
+  blockOwnMove: [card: CardInst];
+  blockFoeMove: [card: CardInst];
   breakCapacityBonus: [];
   flatAtk: [];
   flatDef: [];
@@ -158,11 +177,13 @@ export interface MoveRules {
   pursuitSucceeds: boolean;
   /** 只能在先手步驟出招 */
   openingOnly: boolean;
+  /** 特技費用額外接受這個特徵的手牌 */
+  stuntCostTrait: string;
   /** 出招時必須支付的蓋X；表側經驗不足就不能出招 */
   playCover: number;
 }
 export const NO_MOVE_RULES: Readonly<MoveRules> = Object.freeze({
-  topAtk: 0, topDef: 0, liftAtkToDef: false, pursuitAtk: 0, pursuitDef: 0, pursuitFails: false, pursuitSucceeds: false, openingOnly: false, playCover: 0,
+  topAtk: 0, topDef: 0, liftAtkToDef: false, pursuitAtk: 0, pursuitDef: 0, pursuitFails: false, pursuitSucceeds: false, openingOnly: false, stuntCostTrait: '', playCover: 0,
 });
 
 // ───────────────────────── 處理器與條目 ─────────────────────────

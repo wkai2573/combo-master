@@ -1,7 +1,7 @@
 import { isExCardId, type ExZone } from '../data/exCards';
 import { judgeTop } from './combat';
 import { canPay, optionalPay } from './cost';
-import { awakened, confirm, draw, order, Z, type GameCtx, type Gen } from './ops';
+import { awakened, confirm, discard, draw, log, order, pname, Z, type GameCtx, type Gen } from './ops';
 import {
   EVENT_TITLES, NO_MOVE_RULES, SUBJECTS,
   type Ctx, type EffectSource, type EventKey, type FireArgList, type FireArgs, type MoveRules, type Offer, type Place,
@@ -76,12 +76,17 @@ export function createRegistry(sources: readonly EffectSource[]): Registry {
 // 各查詢的合併方式
 type Fold<K extends QueryKey> = { init: () => Queries[K]; add: (acc: Queries[K], x: QueryContribution[K]) => Queries[K] };
 const sum = { init: () => 0, add: (a: number, x: number) => a + x };
+const any = { init: () => false, add: (a: boolean, x: boolean) => a || x };
 const FOLD: { [K in QueryKey]: Fold<K> } = {
   openingDraw: sum,
   skipDrawPhase: { init: () => false, add: (a, x) => a || x },
   aimLimit: sum,
   aimLevel: sum,
   pursuitBonus: sum,
+  pursuitAlwaysFails: any,
+  firstPriority: sum,
+  blockOwnMove: any,
+  blockFoeMove: any,
   breakCapacityBonus: sum,
   flatAtk: sum,
   flatDef: sum,
@@ -247,6 +252,28 @@ const effects = (): Effects => (shared ??= createEffects(allSources()));
 export const windowEffects: Effects['windowEffects'] = (g, p, key, ...arg) => effects().windowEffects(g, p, key, ...arg);
 export const fire: Effects['fire'] = (g, p, key, ...arg) => effects().fire(g, p, key, ...arg);
 export const fireEach: Effects['fireEach'] = (g, key, ...arg) => effects().fireEach(g, key, ...arg);
+
+/** 結算一次捨棄動作。同時進入棄牌區的卡共用一個窗口，離場時移除遊戲的 Ex 卡不算。 */
+export function* discardCards(g: GameCtx, cards: readonly CardInst[]): Gen {
+  const moved = cards.filter((card) => card.zone !== 'discard');
+  for (const card of moved) discard(g, card);
+  yield* fireDiscarded(g, moved);
+}
+
+export function* fireDiscarded(g: GameCtx, cards: readonly CardInst[]): Gen {
+  for (const p of order(g)) {
+    const entered = cards.filter((card) => card.owner === p && card.zone === 'discard');
+    if (entered.length) yield* fire(g, p, 'onDiscarded', { cards: entered });
+  }
+}
+
+/** 直擊X：把牌組上方 X 張卡移入棄牌區（不經過防禦）。 */
+export function* directHit(g: GameCtx, p: PlayerId, n: number): Gen {
+  const cards = Z(g, p, 'deck').slice(0, n);
+  if (!cards.length) return;
+  log(g, `${pname(g, p)} 受到直擊 ${cards.length}（牌組上方放入棄牌區）`);
+  yield* discardCards(g, cards);
+}
 
 /** 抽 X 是一次抽牌動作。抽牌階段與爆發等流程直接使用 draw。 */
 export function* drawByEffect(g: GameCtx, p: PlayerId, n: number): Gen<CardInst[]> {

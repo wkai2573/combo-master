@@ -197,17 +197,19 @@ export class Game {
       s.flags = emptyFlags();
       s.slots = [{}, {}];
       s.passed = [false, false];
-      log(g, `── 第 ${s.turn} 回合（先攻：${pname(g, s.first)}）──`);
 
       // 起始階段只適用於第 1 回合；沒有指定起始階段的第 1 回合略過抽牌與爆發
       const startPhase = s.turn === 1 ? this.setup.startPhase : undefined;
       const from = startPhase ? phaseIndex(startPhase) : 0;
+      if (from === 0) decideFirst(g);
+      log(g, `── 第 ${s.turn} 回合（先攻：${pname(g, s.first)}）──`);
       for (const step of PHASES.slice(from)) {
         if (s.turn === 1 && !startPhase && FIRST_TURN_SKIPS.has(step.start)) continue;
         yield* step.run(this, true);
       }
 
       s.phase = '回合結束';
+      yield* fireEach(g, 'turnEnd');
       // 橫置狀態的卡改為重置狀態：目前沒有卡片使用橫置，保留在回合結束供日後擴充
       s.first = other(s.first);
       mark(g, '回合結束：交換先攻與後攻', { type: 'phase' });
@@ -216,6 +218,7 @@ export class Game {
   }
 
   private *runSinglePhase(phase: StartPhase): Gen {
+    if (phase === '回合開始') decideFirst(this);
     yield* PHASES[phaseIndex(phase)].run(this, false);
     checkWin(this);
   }
@@ -238,6 +241,11 @@ export class Game {
   }
 }
 
+function decideFirst(g: Game): void {
+  const difference = query(g, 0, 'firstPriority') - query(g, 1, 'firstPriority');
+  if (difference !== 0) g.state.first = difference > 0 ? 0 : 1;
+}
+
 // ───────────────────────── 階段表 ─────────────────────────
 
 /** 回合內的階段順序，只在這裡寫一次：完整對局從起點往後依序跑，單階段只跑起點那一項 */
@@ -247,6 +255,7 @@ const PHASES: { start: StartPhase; run: (g: Game, full: boolean) => Gen }[] = [
     // 回合開始時的效果：家族相片、凡骨的意志、中毒
     *run(g) {
       g.state.phase = '回合開始';
+      yield* fireEach(g, 'beforeTurnStart');
       yield* markIfLogged(g, () => fireEach(g, 'turnStart'));
       checkWin(g);
     },

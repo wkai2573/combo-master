@@ -1,8 +1,8 @@
 import { isExCardId } from '../../data/exCards';
 import { canPay, chooseX, faceUpExp, pay } from '../cost';
-import { drawByEffect, hasExpEffect } from '../effects';
+import { directHit, discardCards, drawByEffect, hasExpEffect } from '../effects';
 import { defineSource, lasting, slot, type EffectSource } from '../effectKit';
-import { activate, awakened, chooseCards, confirm, data, directHit, discard, log, move, newCard, pname, recover, settle, Z, type GameCtx, type Gen } from '../ops';
+import { activate, awakened, chooseCards, confirm, data, log, move, newCard, pname, recover, settle, Z, type GameCtx, type Gen } from '../ops';
 import { other, type CardInst, type PlayerId } from '../types';
 
 /** 可以放到最前方的表側經驗：已經在經驗區最前方的那張不用選 */
@@ -141,7 +141,7 @@ export const 公開資訊 = coverReaction(
     }
     if (opened.length > 0) g.touched++;
     log(g, `【公開資訊】${pname(g, p)} 翻開 ${opened.length} 張裏側經驗`);
-    if (Z(g, p, 'exp').includes(self)) discard(g, self);
+    if (Z(g, p, 'exp').includes(self)) yield* discardCards(g, [self]);
     log(g, `【公開資訊】${pname(g, p)} 捨棄此卡`);
   },
 );
@@ -155,7 +155,7 @@ export const 財富管理 = coverReaction(
   '捨棄此卡，然後選擇 2 張經驗放回牌組底',
   function* (g, p, self) {
     if (Z(g, p, 'exp').includes(self)) {
-      discard(g, self);
+      yield* discardCards(g, [self]);
       log(g, `【財富管理】${pname(g, p)} 捨棄此卡`);
     }
     const back = yield* chooseCards(g, p, '【財富管理】選擇 2 張經驗放回牌組底', Z(g, p, 'exp'), 2, 2);
@@ -207,8 +207,8 @@ export const 強力過件 = defineSource({
 export const Ex貸款 = coverReaction(
   'Ex-貸款',
   '我方直擊 1，對方回復 1',
-  (g, p) => {
-    directHit(g, p, 1);
+  function* (g, p) {
+    yield* directHit(g, p, 1);
     recover(g, other(p), 1);
   },
   {},
@@ -279,4 +279,15 @@ export const 煉金印記 = defineSource({
   },
 });
 
-export const MERCHANT_SOURCES = [招財貓, 商人, 交涉, 即時停損, 強力過件, 公開資訊, 低價買進, 高價賣出, 財富管理, Ex貸款, 捕熊陷阱, 作假帳, 煉金印記];
+const 零利率 = defineSource({
+  id: '0利率',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【0利率】將 1 張 Ex-貸款加入我方經驗', mandatory: true }, () => {
+      newCard(c.g, 'Ex-貸款', c.p, 'exp');
+      log(c.g, `【0利率】${pname(c.g, c.p)} 將 [Ex-貸款] 加入經驗區`);
+    }),
+  },
+});
+
+export const MERCHANT_SOURCES = [招財貓, 商人, 交涉, 即時停損, 強力過件, 公開資訊, 低價買進, 高價賣出, 財富管理, Ex貸款, 捕熊陷阱, 作假帳, 煉金印記, 零利率];

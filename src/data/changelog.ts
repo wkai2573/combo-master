@@ -21,6 +21,15 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.91.0',
+    date: '2026-12-04',
+    items: [
+      { type: 'add', text: '盜賊開放組牌使用毒素、快速組裝、潛入暗影、森林之后、黃金守則。潛入暗影可以產生 Ex-先手優勢。' },
+      { type: 'add', text: '遊俠開放組牌使用回收箭矢、弩砲、追擊戰衣。' },
+      { type: 'add', text: '商人開放組牌使用 0利率。' },
+    ],
+  },
+  {
     version: '0.90.1',
     date: '2026-12-04',
     items: [

@@ -1,7 +1,7 @@
 // 付費會觸發「被蓋成裏側」的效果，所以這裡匯入 effects；effects 又會用到這裡的 canPay、optionalPay。
 // 兩邊只在函式本體裡用對方，且 effects 的預設實例延後到第一次使用才建立，所以載入順序不影響。
 // tests/moduleLoad.test.ts 守著這件事。
-import { fire } from './effects';
+import { fire, fireDiscarded } from './effects';
 import { activate, ask, confirm, data, discard, log, mark, pname, settle, Z, type GameCtx, type Gen } from './ops';
 import type { CardInst, PlayerId } from './types';
 
@@ -33,13 +33,15 @@ export function* pay(g: GameCtx, p: PlayerId, cost: Cost): Gen {
   settle(g); // 付費之前還沒呈現的變化不算費用
   const newlyCovered: CardInst[] = [];
   if (cost.cover) newlyCovered.push(...cover(g, p, cost.cover));
-  const discarded = cost.rage ? discardRage(g, p, cost.rage) : 0;
+  const discarded = Z(g, p, 'rage').slice(0, cost.rage ?? 0);
+  for (const card of discarded) discard(g, card);
   // 付費自成一段，之後的蓋反應與效果各自再成一段
   if (cost.cover || cost.rage) {
-    mark(g, `${pname(g, p)} 支付費用（${costText(cost)}）`, { type: 'cost', player: p, cover: newlyCovered.length, rage: discarded });
+    mark(g, `${pname(g, p)} 支付費用（${costText(cost)}）`, { type: 'cost', player: p, cover: newlyCovered.length, rage: discarded.length });
   }
   // 同一次蓋到多張有蓋反應的卡：進同一個觸發窗口，由卡的擁有者決定先後；蓋反應是強制的
   yield* fire(g, p, 'onCovered', { cards: newlyCovered });
+  yield* fireDiscarded(g, discarded);
 }
 
 /** 可選的費用發動：付得起才詢問，同意就扣費並回傳 true。askFirst 為 false 時（已在觸發窗口選定）不再詢問 */
@@ -66,16 +68,6 @@ export function cover(g: GameCtx, p: PlayerId, n: number): CardInst[] {
     }
   }
   if (done.length > 0) g.touched++;
-  return done;
-}
-
-export function discardRage(g: GameCtx, p: PlayerId, n: number): number {
-  let done = 0;
-  const rage = Z(g, p, 'rage');
-  while (done < n && rage.length > 0) {
-    discard(g, rage[0]);
-    done++;
-  }
   return done;
 }
 

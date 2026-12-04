@@ -1,8 +1,9 @@
+import { parseCardText } from '../../data/cardText';
 import { canPay, chooseX, pay } from '../cost';
 import { defineSource, lasting, slot } from '../effectKit';
-import { drawByEffect } from '../effects';
-import { activate, awakened, chooseCards, combatZone, data, discard, isFirst, log, move, newCard, pname, isMoveStackTop, topOfZone, Z, type GameCtx } from '../ops';
-import { other, type PlayerId } from '../types';
+import { discardCards, drawByEffect, fire } from '../effects';
+import { activate, awakened, chooseCards, combatZone, data, isFirst, log, move, newCard, pname, isMoveStackTop, recover, removeFromGame, topOfZone, Z, type GameCtx } from '../ops';
+import { other, type CardInst, type PlayerId } from '../types';
 
 // ───────────────────────── 卡片 ─────────────────────────
 
@@ -59,7 +60,7 @@ export const 卸除鎧甲 = defineSource({
         function* () {
           const [t] = yield* chooseCards(c.g, c.p, '【卸除鎧甲】選擇對方 1 張裝備送入棄牌區', targets(), 1, 1);
           if (t) {
-            discard(c.g, t);
+            yield* discardCards(c.g, [t]);
             log(c.g, `【卸除鎧甲】對方的【${data(t).name}】送入棄牌區`);
           }
         },
@@ -68,14 +69,22 @@ export const 卸除鎧甲 = defineSource({
   },
 });
 
+const poisonId = 'Ex-中毒';
+
+function* poisonFoe(g: GameCtx, p: PlayerId, count: number) {
+  const foe = other(p);
+  for (let i = 0; i < count; i++) newCard(g, poisonId, foe, 'exp');
+  if (count > 0) yield* fire(g, p, 'onPoisonFoe', { count });
+}
+
 // 塗毒（盜賊）：[發_蓋2] 將 [Ex-中毒] 加入對方經驗
 export const 塗毒 = defineSource({
   id: '塗毒',
   at: 'moves',
   on: {
-    onPlay: (c) => c.effect({ label: '【塗毒】Ex-中毒移入對方的經驗區（蓋2）', cost: { cover: 2 } }, () => {
+    onPlay: (c) => c.effect({ label: '【塗毒】Ex-中毒移入對方的經驗區（蓋2）', cost: { cover: 2 } }, function* () {
       const target = other(c.p);
-      newCard(c.g, 'Ex-中毒', target, 'exp');
+      yield* poisonFoe(c.g, c.p, 1);
       log(c.g, `【塗毒】[Ex-中毒]移入${pname(c.g, target)}的經驗區`);
     }),
   },
@@ -133,12 +142,106 @@ export const 毒藥 = defineSource({
         const pool = poisonHand(g, p);
         const n = Math.min(x, pool.length);
         const dropped = yield* chooseCards(g, p, `【毒藥】選擇 ${n} 張特徵「毒」或「藥水」的手牌捨棄`, pool, n, n);
-        for (const card of dropped) discard(g, card);
+        yield* discardCards(g, dropped);
         const foe = other(p);
-        for (let i = 0; i < dropped.length; i++) newCard(g, 'Ex-中毒', foe, 'exp');
+        yield* poisonFoe(g, p, dropped.length);
         log(g, `【毒藥】${pname(g, p)} 捨棄 ${dropped.map((card) => `【${data(card).name}】`).join('')}，[Ex-中毒] ×${dropped.length} 放入${pname(g, foe)}的經驗區`);
       },
     ),
+  },
+});
+
+const 毒素 = defineSource({
+  id: '毒素',
+  at: 'exp',
+  on: {
+    onDiscarded: (c) => c.effect({ label: '【毒素】將 1 張 Ex-中毒加入對方經驗', mandatory: true, group: '毒素進入棄牌區' }, function* () {
+      activate(c.g, c.p, c.card);
+      log(c.g, `【毒素】將 [Ex-中毒] 加入${pname(c.g, other(c.p))}的經驗區`);
+      yield* poisonFoe(c.g, c.p, 1);
+    }),
+    onMyPlay: (c) => c.effect(
+      { label: '【毒素】捨棄此卡（蓋1）', cost: { cover: 1 }, when: () => data(c.card).traits.includes('毒') },
+      function* () {
+        const self = c.self!;
+        if (Z(c.g, c.p, 'exp').includes(self)) yield* discardCards(c.g, [self]);
+      },
+    ),
+  },
+});
+
+const 快速組裝 = defineSource({
+  id: '快速組裝',
+  at: 'moves',
+  asMove: { stuntCostTrait: '陷阱' },
+  on: {
+    onPlay: (c) => {
+      const traps = () => Z(c.g, c.p, 'discard').filter((card) => data(card).traits.includes('陷阱'));
+      return c.effect({ label: '【快速組裝】將棄牌區的 1 張陷阱卡放到招式卡疊底（蓋1）', cost: { cover: 1 }, when: () => traps().length > 0 }, function* () {
+        const [trap] = yield* chooseCards(c.g, c.p, '【快速組裝】選擇 1 張陷阱卡放到招式卡疊底', traps(), 1, 1);
+        if (trap?.zone === 'discard') {
+          move(c.g, trap, 'moves', 'bottom');
+          log(c.g, `【快速組裝】將【${data(trap).name}】放到我方招式卡疊底`);
+        }
+      });
+    },
+  },
+});
+
+const advantageId = 'Ex-先手優勢';
+const 潛入暗影 = defineSource({
+  id: '潛入暗影',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【潛入暗影】將 1 張 Ex-先手優勢放入我方增益區（蓋2）', cost: { cover: 2 } }, () => {
+      newCard(c.g, advantageId, c.p, 'buff');
+      log(c.g, `【潛入暗影】${pname(c.g, c.p)} 將 [Ex-先手優勢] 放入增益區`);
+    }),
+  },
+});
+
+const Ex先手優勢 = defineSource({
+  id: advantageId,
+  at: 'buff',
+  ask: { firstPriority: () => 1 },
+  on: {
+    beforeMyPlay: (c) => c.effect({ label: '【Ex-先手優勢】出招後移除', mandatory: true, group: advantageId }, () => {
+      removeFromGame(c.g, c.self!);
+      log(c.g, `【Ex-先手優勢】${pname(c.g, c.p)} 出招，移除 1 張`);
+    }),
+    beforeTurnStart: (c) => c.effect({ label: '【Ex-先手優勢】移除', mandatory: true, group: advantageId }, () => {
+      removeFromGame(c.g, c.self!);
+      log(c.g, `【Ex-先手優勢】回合開始，移除${pname(c.g, c.p)}的 1 張`);
+    }),
+  },
+});
+
+const hasOpeningEffect = (card: CardInst) => parseCardText(data(card).text).some((line) => line.tags.includes('先'));
+
+const 森林之后 = defineSource({
+  id: '森林之后',
+  at: 'gear',
+  ask: {
+    blockOwnMove: (c, card) => !isFirst(c.g, c.p) && hasOpeningEffect(card),
+    flatDef: (c) => Z(c.g, c.p, 'exp').filter(hasOpeningEffect).length,
+  },
+});
+
+const 黃金守則 = defineSource({
+  id: '黃金守則',
+  at: 'gear',
+  on: {
+    onPoisonFoe: (c) => c.effect({ label: '【黃金守則】將 Ex-中毒加入我方經驗最前方', mandatory: true }, () => {
+      for (let i = 0; i < c.count; i++) newCard(c.g, poisonId, c.p, 'exp', 'front');
+      log(c.g, `【黃金守則】${pname(c.g, c.p)} 將 ${c.count} 張 [Ex-中毒] 加入經驗最前方`);
+    }),
+    turnEnd: (c) => {
+      const poison = () => Z(c.g, c.p, 'exp').filter((card) => card.id === poisonId).length;
+      return c.effect({ label: '【黃金守則】依我方 Ex-中毒張數回復', mandatory: true, when: () => poison() > 0 && Z(c.g, c.p, 'rage').length > 0 }, () => {
+        activate(c.g, c.p, c.self!);
+        recover(c.g, c.p, poison());
+      });
+    },
   },
 });
 
@@ -202,7 +305,7 @@ export const 刺客 = defineSource({
       const used = () => 刺客狀態.read(c.g, c.p);
       const bleedReady = () => !used().bleed;
       const poisonReady = () => awakened(c.g, c.p) && !used().poison;
-      return c.effect({ label: '【刺客】追擊成功：Ex-流血加入對方經驗區', mandatory: true, when: () => bleedReady() || poisonReady() }, () => {
+      return c.effect({ label: '【刺客】追擊成功：Ex-流血加入對方經驗區', mandatory: true, when: () => bleedReady() || poisonReady() }, function* () {
         const foe = other(c.p);
         const added: string[] = [];
         if (bleedReady()) {
@@ -212,7 +315,7 @@ export const 刺客 = defineSource({
         }
         if (poisonReady()) {
           刺客狀態.of(c.g, c.p).poison = true;
-          newCard(c.g, 'Ex-中毒', foe, 'exp');
+          yield* poisonFoe(c.g, c.p, 1);
           added.push('[Ex-中毒]');
         }
         log(c.g, `【刺客】追擊成功，${added.join('與')}加入${pname(c.g, foe)}的經驗區`);
@@ -256,4 +359,5 @@ export const 狩獵印記 = defineSource({
   },
 });
 
-export const THIEF_SOURCES = [伏擊, 順手牽羊, 卸除鎧甲, 塗毒, 毒藥, 煙霧陷阱, 冰凍陷阱, 幸運兔腳, 二刀連擊, 刺客, 先人, 狩獵印記];
+export const THIEF_SOURCES = [伏擊, 順手牽羊, 卸除鎧甲, 塗毒, 毒藥, 煙霧陷阱, 冰凍陷阱, 幸運兔腳, 二刀連擊, 刺客, 先人, 狩獵印記,
+  毒素, 快速組裝, 潛入暗影, Ex先手優勢, 森林之后, 黃金守則];

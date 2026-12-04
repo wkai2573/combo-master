@@ -1,8 +1,8 @@
 import { defineSource, type EffectSource } from '../effectKit';
 import { faceUpExp } from '../cost';
-import { drawByEffect, query } from '../effects';
+import { directHit, discardCards, drawByEffect, query } from '../effects';
 import { isVanilla } from '../../data/enabledCards';
-import { activate, chooseCards, combatZone, data, directHit, discard, log, move, newCard, pname, recover, removeFromGame, isMoveStackTop, Z } from '../ops';
+import { activate, chooseCards, combatZone, data, log, move, newCard, pname, recover, removeFromGame, isMoveStackTop, Z } from '../ops';
 import { other } from '../types';
 
 // 冰與雷之曲（法師）：[蓋2] 收招時，戰鬥區的卡合計具有「冰」「電」兩個特徵時，抽 1、回復 1；
@@ -32,7 +32,7 @@ export const 火球 = defineSource({
   on: {
     onPlay: (c) => c.effect(
       { label: '【火球】對方直擊 2（蓋3）', cost: { cover: 3 } },
-      () => void directHit(c.g, other(c.p), 2),
+      () => directHit(c.g, other(c.p), 2),
     ),
   },
 });
@@ -43,9 +43,9 @@ export const Explosion = defineSource({
   id: 'Explosion!',
   at: 'moves',
   on: {
-    onOpen: (c) => c.effect({ label: '【Explosion!】對方直擊 4，我方收招，跳過下個回合的抽牌階段（怒10）', cost: { rage: 10 } }, () => {
+    onOpen: (c) => c.effect({ label: '【Explosion!】對方直擊 4，我方收招，跳過下個回合的抽牌階段（怒10）', cost: { rage: 10 } }, function* () {
       const { g, p } = c;
-      directHit(g, other(p), 4);
+      yield* directHit(g, other(p), 4);
       g.state.passed[p] = true;
       g.state.drawSkips[p] = true;
       log(g, `【Explosion!】${pname(g, p)} 收招，並跳過下個回合的抽牌階段`);
@@ -71,7 +71,7 @@ export const 冰霜護甲 = defineSource({
         const pending = g.state.flags.damagePending;
         const covered = Z(g, p, 'exp').filter((card) => card.covered);
         const drop = yield* chooseCards(g, p, '【冰霜護甲】選擇要捨棄的裏側經驗，每張減少 1 點傷害', covered, 1, Math.min(pending[p], covered.length));
-        for (const card of drop) discard(g, card);
+        yield* discardCards(g, drop);
         pending[p] -= drop.length;
         log(g, `【冰霜護甲】${pname(g, p)} 捨棄 ${drop.length} 張裏側經驗，減少 ${drop.length} 點傷害`);
       },
@@ -183,11 +183,11 @@ export const 冰茅 = defineSource({
   id: '冰茅',
   at: 'moves',
   on: {
-    onPlay: (c) => c.effect({ label: '【冰茅】雙方各捨棄 2 張最前面的裏側經驗（蓋4）', cost: { cover: 4 } }, () => {
+    onPlay: (c) => c.effect({ label: '【冰茅】雙方各捨棄 2 張最前面的裏側經驗（蓋4）', cost: { cover: 4 } }, function* () {
       const { g } = c;
       for (const q of [c.p, other(c.p)]) {
         const dropped = Z(g, q, 'exp').filter((card) => card.covered).slice(0, 2);
-        for (const card of dropped) discard(g, card);
+        yield* discardCards(g, dropped);
         log(g, `【冰茅】${pname(g, q)} 捨棄 ${dropped.length} 張裏側經驗`);
       }
     }),

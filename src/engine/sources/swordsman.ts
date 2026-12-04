@@ -1,6 +1,7 @@
 import { faceUpExp, pay } from '../cost';
 import { defineSource } from '../effectKit';
-import { activate, awakened, chooseCards, combatZone, data, directHit, discard, isFirst, log, move, pname, recover, isMoveStackTop, Z, type GameCtx } from '../ops';
+import { directHit, discardCards } from '../effects';
+import { activate, awakened, chooseCards, combatZone, data, isFirst, log, move, pname, recover, isMoveStackTop, Z, type GameCtx } from '../ops';
 import { isClassCard, isVanilla } from '../../data/enabledCards';
 import { other, type PlayerId } from '../types';
 
@@ -77,7 +78,7 @@ export const 熔岩之擊 = defineSource({
   on: {
     onPlay: (c) => c.effect(
       { label: '【熔岩之擊】對方直擊 1（怒3）', cost: { rage: 3 } },
-      () => void directHit(c.g, other(c.p), 1),
+      () => directHit(c.g, other(c.p), 1),
     ),
   },
 });
@@ -130,10 +131,10 @@ export const 洩憤 = defineSource({
   id: '洩憤',
   at: 'moves',
   on: {
-    onPlay: (c) => c.effect({ label: '【洩憤】怒氣區上方 2 張捨棄，其中的職業卡加入手牌（蓋3）', cost: { cover: 3 } }, () => {
+    onPlay: (c) => c.effect({ label: '【洩憤】怒氣區上方 2 張捨棄，其中的職業卡加入手牌（蓋3）', cost: { cover: 3 } }, function* () {
       const { g, p } = c;
       const top = Z(g, p, 'rage').slice(0, 2);
-      for (const card of top) discard(g, card);
+      yield* discardCards(g, top);
       const taken = top.filter((card) => isClassCard(data(card)));
       for (const card of taken) move(g, card, 'hand');
       const name = (cards: typeof top) => cards.map((card) => `【${data(card).name}】`).join('') || '（無）';
@@ -152,12 +153,12 @@ export const 威嚇戰吼 = defineSource({
   on: {
     onFoePlay: (c) => c.effect(
       { label: '【威嚇戰吼】對方直擊 1', mandatory: true, when: () => isMoveStackTop(c.g, c.self) && 威嚇條件(c.g, c.p) },
-      () => {
+      function* () {
         const { g, p } = c;
         const foe = other(p);
         activate(g, p, c.self!);
         log(g, `【威嚇戰吼】${pname(g, foe)} 出招，${pname(g, p)} 的怒氣區多於對方手牌，對方直擊 1`);
-        directHit(g, foe, 1);
+        yield* directHit(g, foe, 1);
       },
     ),
   },

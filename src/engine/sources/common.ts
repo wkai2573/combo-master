@@ -1,7 +1,8 @@
 import { defineSource, lasting, slot } from '../effectKit';
+import { directHit } from '../effects';
 import { isClassCard } from '../../data/enabledCards';
 import { 修行者覺醒攻擊加成 } from '../../data/tutorialCharacters';
-import { awakened, chooseCards, data, directHit, log, move, pname, recover, Z } from '../ops';
+import { awakened, chooseCards, data, log, move, pname, recover, Z } from '../ops';
 
 // Ex-中毒：[經] 當回合開始時，直擊我方 1，強制
 export const Ex中毒 = defineSource({
@@ -16,7 +17,7 @@ export const Ex中毒 = defineSource({
       available: () => c.here(),
       *run() {
         log(c.g, `【中毒】${pname(c.g, c.p)} 的回合開始`);
-        directHit(c.g, c.p, 1);
+        yield* directHit(c.g, c.p, 1);
       },
     }),
   },
