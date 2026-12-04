@@ -1,7 +1,7 @@
 import { ALL_CARDS } from '../data/cards';
 import { isExCardId } from '../data/exCards';
 import type { CardData } from '../data/types';
-import { data, log, newCard, pname, Z } from './ops';
+import { data, log, newCard, pname, sortExperience, Z } from './ops';
 import { show, type CardView } from './view';
 import type { CardInst, PlayerId, ZoneName } from './types';
 import type { Game } from './game';
@@ -98,9 +98,7 @@ export function cheatInsert(g: Game, by: PlayerId, target: PlayerId, zone: Cheat
   checkPlayers(by, target);
   checkZone(zone, '加入卡片');
   checkPoolCard(cardId);
-  const card = newCard(g, cardId, target, zone);
-  const cards = Z(g, target, zone);
-  cards.unshift(cards.pop()!);
+  const card = newCard(g, cardId, target, zone, 'front');
   log(g, `【作弊】${pname(g, by)} 將【${data(card).name}】加入${pname(g, target)}的${CHEAT_ZONE_LABEL[zone]}最前面`);
 }
 
@@ -111,6 +109,7 @@ export function cheatFlip(g: Game, by: PlayerId, target: PlayerId, uid: number):
   if (!card) throw new Error('這張卡已經不在經驗區裡（畫面可能過期了）');
   if (referenced(g).has(uid)) throw new Error(`【${data(card).name}】是目前提示的選項，不能翻面`);
   card.covered = !card.covered;
+  sortExperience(Z(g, target, 'exp'));
   log(g, `【作弊】${pname(g, by)} 將${pname(g, target)}的經驗【${data(card).name}】翻成${card.covered ? '裏側' : '表側'}`);
 }
 
@@ -124,10 +123,11 @@ export function cheatReorder(g: Game, by: PlayerId, target: PlayerId, zone: Chea
     throw new Error(`${CHEAT_ZONE_LABEL[zone]}的內容已經變動（畫面可能過期了），請重新開啟面板`);
   }
   const ref = referenced(g);
-  uids.forEach((u, i) => {
-    if (ref.has(u) && cards.indexOf(byUid.get(u)!) !== i) throw new Error(`【${data(byUid.get(u)!).name}】是目前提示的選項，不能移動位置`);
-  });
   const next = uids.map((u) => byUid.get(u)!);
+  if (zone === 'exp') sortExperience(next);
+  next.forEach((card, i) => {
+    if (ref.has(card.uid) && cards.indexOf(card) !== i) throw new Error(`【${data(card).name}】是目前提示的選項，不能移動位置`);
+  });
   // 原地改寫：進行中的流程可能還握著這個陣列
   cards.splice(0, cards.length, ...next);
   log(g, `【作弊】${pname(g, by)} 調整了${pname(g, target)}的${CHEAT_ZONE_LABEL[zone]}順序`);

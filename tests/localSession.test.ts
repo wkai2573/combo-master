@@ -4,7 +4,7 @@ import { LocalSession } from '../src/net/session';
 import type { BattleRecord } from '../src/stats/records';
 import type { RecordReporter } from '../src/stats/reporter';
 
-// 時間固定在 1：亂數種子是現在時間，這樣玩家先攻，而且第一次出招後輪到機器人
+// 固定亂數種子，讓玩家先攻，第一次出招之後輪到機器人
 // 戰績交給 reporter 依賴注入；測試傳入自己的接收器，直接看交出去了什麼
 let captured: BattleRecord[] = [];
 const testReporter: RecordReporter = {
@@ -15,7 +15,7 @@ const testReporter: RecordReporter = {
 beforeEach(() => {
   captured = [];
   vi.useFakeTimers();
-  vi.setSystemTime(1);
+  vi.setSystemTime(9);
   const data = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => data.get(k) ?? null,

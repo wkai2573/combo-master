@@ -21,6 +21,23 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.92.0',
+    date: '2026-12-05',
+    items: [
+      { type: 'change', text: '冰與雷之曲的裝備需求降為 3 張經驗，收招時先回復再抽牌。' },
+      { type: 'change', text: '追擊戰衣讓追擊卡以裏側歸還到經驗區，保留原有的防禦加成。' },
+      { type: 'change', text: '先人的覺醒文字簡化為「追擊 +1」。' },
+      { type: 'change', text: '火與雷之樂、冰與火之歌開放組牌，收招時依戰鬥區的元素觸發。' },
+      { type: 'change', text: '元素之章開放組牌，可將三種元素飾品換成武器 Ex-元素之章，依戰鬥區的元素種類減少蓋牌費用。' },
+      { type: 'change', text: '有價無市的攻擊力改為 4，表側在經驗區最後方，被蓋時回復並提升本回合的攻防與追擊。' },
+      { type: 'change', text: '有市無價開放組牌，表側在經驗區最前方，回合開始時回復並抽牌。' },
+      { type: 'change', text: '怒氣收集者開放組牌，可以按受到的傷害將棄牌移到怒氣區頂。' },
+      { type: 'change', text: '妖刀開放組牌，裝備時依經驗張數將牌組頂的卡移入怒氣區，並提供 +2+2。' },
+      { type: 'change', text: '鋼筋鐵骨開放組牌，使受到的直擊改將牌移入怒氣區。' },
+      { type: 'change', text: '劍舞開放組牌，有武器且位於招式疊頂時提供 +2+2。' },
+    ],
+  },
+  {
     version: '0.91.0',
     date: '2026-12-04',
     items: [

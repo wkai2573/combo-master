@@ -1,6 +1,7 @@
 import { getCard, getCharacter } from '../data/cards';
 import { isExCardId } from '../data/exCards';
 import type { CardData } from '../data/types';
+import { expPositionOf, query } from './effects';
 import type { Rng } from './rng';
 import { faceVisibleTo } from './visibility';
 import {
@@ -76,11 +77,24 @@ export function awakened(g: GameCtx, p: PlayerId): boolean {
   return Z(g, p, 'exp').length >= charOf(g, p).expReq;
 }
 
-export function newCard(g: GameCtx, id: string, owner: PlayerId, zone: ZoneName, position: 'front' | 'back' = 'back'): CardInst {
-  const c: CardInst = { uid: g.nextUid++, id, owner, zone, covered: false, counters: 0 };
+/** 裏側經驗沒有位置限制。 */
+export const expPosition = (card: CardInst) => card.covered ? undefined : expPositionOf(card.id);
+const positionRank = (card: CardInst) => {
+  const position = expPosition(card);
+  return position === 'front' ? -1 : position === 'back' ? 1 : 0;
+};
+
+export function sortExperience(cards: CardInst[]): void {
+  cards.sort((a, b) => positionRank(a) - positionRank(b));
+}
+
+export function newCard(g: GameCtx, id: string, owner: PlayerId, zone: ZoneName, position: 'front' | 'back' = 'back', covered = false): CardInst {
+  const c: CardInst = { uid: g.nextUid++, id, owner, zone, covered, counters: 0 };
   g.touched++;
-  if (position === 'front') Z(g, owner, zone).unshift(c);
-  else Z(g, owner, zone).push(c);
+  const cards = Z(g, owner, zone);
+  if (position === 'front') cards.unshift(c);
+  else cards.push(c);
+  if (zone === 'exp') sortExperience(cards);
   return c;
 }
 
@@ -109,17 +123,19 @@ export function removeFromGame(g: GameCtx, card: CardInst): void {
 }
 
 /** 將卡移到持有主的指定區域。pos='top' 為該區域的「最上方」，'bottom' 為「最下方」。 */
-export function move(g: GameCtx, card: CardInst, to: ZoneName, pos: 'top' | 'bottom' = 'bottom'): void {
-  // Ex 卡離開場上區域（經驗、增益或戰鬥區）時移除遊戲
-  if (isExCardId(card.id) && EX_FIELD_ZONES.has(card.zone) && !EX_FIELD_ZONES.has(to)) return removeFromGame(g, card);
+export function move(g: GameCtx, card: CardInst, to: ZoneName, pos: 'top' | 'bottom' = 'bottom', covered = false): void {
+  if (isExCardId(card.id) && (card.zone === 'gear' ? to !== 'gear' : EX_FIELD_ZONES.has(card.zone) && !EX_FIELD_ZONES.has(to))) {
+    return removeFromGame(g, card);
+  }
+  const coverPursuit = to === 'exp' && card.zone === 'pursuit' && query(g, card.owner, 'coverReturnedPursuit');
   g.touched++;
   const from = Z(g, card.owner, card.zone);
   const i = from.indexOf(card);
   if (i >= 0) from.splice(i, 1);
   card.zone = to;
-  card.covered = false;
+  card.covered = covered || coverPursuit;
   const dest = Z(g, card.owner, to);
-  const topIsFront = to === 'deck' || to === 'rage';
+  const topIsFront = to === 'deck' || to === 'rage' || to === 'exp';
   const topIsEnd = to === 'moves' || to === 'stunt';
   if (topIsFront) {
     if (pos === 'top') dest.unshift(card);
@@ -130,12 +146,13 @@ export function move(g: GameCtx, card: CardInst, to: ZoneName, pos: 'top' | 'bot
   } else {
     dest.push(card);
   }
+  if (to === 'exp') sortExperience(dest);
 }
 
 export const discard = (g: GameCtx, card: CardInst) => move(g, card, 'discard');
 
-export function toExp(g: GameCtx, card: CardInst) {
-  move(g, card, 'exp');
+export function toExp(g: GameCtx, card: CardInst, covered = false) {
+  move(g, card, 'exp', 'bottom', covered);
 }
 
 // ───────────────────────── 提示 ─────────────────────────

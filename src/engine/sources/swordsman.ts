@@ -1,7 +1,7 @@
 import { faceUpExp, pay } from '../cost';
-import { defineSource } from '../effectKit';
+import { defineSource, type Ctx } from '../effectKit';
 import { directHit, discardCards } from '../effects';
-import { activate, awakened, chooseCards, combatZone, data, isFirst, log, move, pname, recover, isMoveStackTop, Z, type GameCtx } from '../ops';
+import { activate, awakened, chooseCards, combatZone, data, isFirst, log, move, pname, recover, isMoveStackTop, takeDamage, Z, type GameCtx } from '../ops';
 import { isClassCard, isVanilla } from '../../data/enabledCards';
 import { other, type PlayerId } from '../types';
 
@@ -211,4 +211,55 @@ export const 狂戰 = defineSource({
   },
 });
 
-export const SWORDSMAN_SOURCES = [家族相片, 凡骨的意志, 復仇之嚎, 熔岩之擊, 戒備打擊, 盾擊, 嘲諷, 洩憤, 威嚇戰吼, 盛怒漩渦, 狂戰, 勇者, 後人];
+const 怒氣收集者 = defineSource({
+  id: '怒氣收集者',
+  at: 'gear',
+  on: {
+    afterDamage: (c) => c.effect(
+      {
+        label: '【怒氣收集者】按受到的傷害將棄牌放到怒氣區頂（蓋2、怒2）',
+        cost: { cover: 2, rage: 2 },
+        when: () => c.g.state.flags.damageTaken[c.p] > 0,
+      },
+      function* () {
+        const { g, p } = c;
+        const count = g.state.flags.damageTaken[p];
+        const cards = yield* chooseCards(g, p, `【怒氣收集者】選擇 ${count} 張棄牌放到怒氣區頂`, Z(g, p, 'discard'), count, count);
+        for (const card of cards) move(g, card, 'rage', 'top');
+        log(g, `【怒氣收集者】${pname(g, p)} 將棄牌區 ${cards.length} 張卡放到怒氣區頂`);
+      },
+    ),
+  },
+});
+
+const 妖刀 = defineSource({
+  id: '妖刀',
+  at: 'gear',
+  on: {
+    onPlay: (c) => c.effect(
+      { label: '【妖刀】將牌組上方的卡移入怒氣區', mandatory: true },
+      () => {
+        const { g, p } = c;
+        const count = takeDamage(g, p, Math.max(0, 15 - Z(g, p, 'exp').length));
+        log(g, `【妖刀】${pname(g, p)} 將牌組上方 ${count} 張卡移入怒氣區`);
+      },
+    ),
+  },
+  ask: { flatAtk: () => 2, flatDef: () => 2 },
+});
+
+const 鋼筋鐵骨 = defineSource({
+  id: '鋼筋鐵骨',
+  at: 'exp',
+  ask: { directHitToRage: () => true },
+});
+
+const 劍舞加成 = ({ g, p, self }: Ctx) =>
+  isMoveStackTop(g, self) && Z(g, p, 'gear').some((card) => data(card).slot === '武器') ? 2 : 0;
+const 劍舞 = defineSource({
+  id: '劍舞',
+  at: 'moves',
+  ask: { flatAtk: 劍舞加成, flatDef: 劍舞加成 },
+});
+
+export const SWORDSMAN_SOURCES = [家族相片, 凡骨的意志, 復仇之嚎, 熔岩之擊, 戒備打擊, 盾擊, 嘲諷, 洩憤, 威嚇戰吼, 盛怒漩渦, 狂戰, 怒氣收集者, 妖刀, 鋼筋鐵骨, 劍舞, 勇者, 後人];

@@ -93,7 +93,7 @@ export function* playMove(g: GameCtx, p: PlayerId, card: CardInst, opening: bool
 
 /** 這張卡被翻出做追擊判定時會不會成功：必須是招式；追擊判定失敗的卡一律失敗，必定成功的卡一律成功，其餘看連擊值在不在範圍內 */
 export function pursuitWouldSucceed(g: GameCtx, p: PlayerId, card: CardInst): boolean {
-  if (data(card).kind !== 'move' || query(g, p, 'pursuitAlwaysFails')) return false;
+  if (data(card).kind !== 'move') return false;
   const rules = moveRules(card.id);
   return !rules.pursuitFails && (rules.pursuitSucceeds || !inRange(g, p, card));
 }
@@ -126,7 +126,7 @@ export function* judge(g: GameCtx, p: PlayerId, card: CardInst): Gen<boolean> {
   log(g, '追擊判定失敗，該卡加入手中');
   move(g, card, 'hand');
   const failReason = !isMove ? `【${cd.name}】為非招式卡`
-    : query(g, p, 'pursuitAlwaysFails') || moveRules(card.id).pursuitFails ? '效果使追擊判定必定失敗'
+    : moveRules(card.id).pursuitFails ? '效果使追擊判定必定失敗'
       : `【${cd.name}】的連擊值 ${cd.combo} 在範圍內`;
   mark(g, `追擊失敗：${failReason}，加入手中`,
     { type: 'flipResult', player: p, cardId: card.id, ok: false });

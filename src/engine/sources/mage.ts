@@ -1,28 +1,37 @@
 import { defineSource, type EffectSource } from '../effectKit';
 import { faceUpExp } from '../cost';
 import { directHit, discardCards, drawByEffect, query } from '../effects';
+import { isExCardId } from '../../data/exCards';
 import { isVanilla } from '../../data/enabledCards';
-import { activate, chooseCards, combatZone, data, log, move, newCard, pname, recover, removeFromGame, isMoveStackTop, Z } from '../ops';
-import { other } from '../types';
+import { activate, ask, cardOpt, chooseCards, combatZone, data, isMoveStackTop, log, move, newCard, pname, recover, removeFromGame, Z, type GameCtx, type Gen } from '../ops';
+import { other, type CardInst, type PlayerId } from '../types';
 
-// 冰與雷之曲（法師）：[蓋2] 收招時，戰鬥區的卡合計具有「冰」「電」兩個特徵時，抽 1、回復 1；
-// 一張卡兩個特徵或兩張各一個都算
-export const 冰與雷之曲 = defineSource({
-  id: '冰與雷之曲',
+const elementalTrinket = (id: string, traits: string[], label: string, resolve: (g: GameCtx, p: PlayerId) => Gen) => defineSource({
+  id,
   at: 'gear',
   on: {
-    onPass: (c) => {
-      const has = (traits: string[]) => combatZone(c.g, c.p).some((card) => data(card).traits.some((t) => traits.includes(t)));
-      return c.effect(
-        { label: '【冰與雷之曲】抽 1，回復 1（蓋2）', cost: { cover: 2 }, when: () => has(['冰']) && has(['電']) },
-        function* () {
-          yield* drawByEffect(c.g, c.p, 1);
-          recover(c.g, c.p, 1);
-          log(c.g, '【冰與雷之曲】抽 1，回復 1');
-        },
-      );
-    },
+    onPass: (c) => c.effect(
+      {
+        label: `【${id}】${label}（蓋2）`,
+        cost: { cover: 2 },
+        when: () => traits.every((trait) => combatZone(c.g, c.p).some((card) => data(card).traits.includes(trait))),
+      },
+      () => resolve(c.g, c.p),
+    ),
   },
+});
+
+export const 冰與雷之曲 = elementalTrinket('冰與雷之曲', ['冰', '電'], '回復 1，抽 1', function* (g, p) {
+  recover(g, p, 1);
+  yield* drawByEffect(g, p, 1);
+});
+const 火與雷之樂 = elementalTrinket('火與雷之樂', ['火', '電'], '對方直擊 1，抽 1', function* (g, p) {
+  yield* directHit(g, other(p), 1);
+  yield* drawByEffect(g, p, 1);
+});
+const 冰與火之歌 = elementalTrinket('冰與火之歌', ['冰', '火'], '回復 1，對方直擊 1', function* (g, p) {
+  recover(g, p, 1);
+  yield* directHit(g, other(p), 1);
 });
 
 // 火球（法師）：[發_蓋3] 對方直擊 2
@@ -122,6 +131,76 @@ export const 法師 = defineSource({
 /** 【元素】：火、冰、電三種特徵的統稱，毒不算（說明寫在卡表的關鍵字區塊） */
 export const ELEMENT_TRAITS = ['火', '冰', '電'];
 
+const elementalTraitsInCombat = (g: GameCtx, p: PlayerId) =>
+  new Set(combatZone(g, p).flatMap((card) => data(card).traits.filter((trait) => ELEMENT_TRAITS.includes(trait))));
+
+const elementChapterMaterials = [冰與雷之曲.id, 火與雷之樂.id, 冰與火之歌.id];
+const materialZones = ['hand', 'gear', 'discard'] as const;
+const materialZoneLabels = { hand: '手牌', gear: '裝備區', discard: '棄牌區' };
+const elementChapterExId = 'Ex-元素之章';
+const chapterCandidates = (g: GameCtx, p: PlayerId, id: string) =>
+  materialZones.flatMap((zone) => Z(g, p, zone).filter((card) => card.id === id));
+
+const 元素之章 = defineSource({
+  id: '元素之章',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect(
+      {
+        label: '【元素之章】將三種元素飾品各 1 張放到牌組底，裝備 Ex-元素之章（蓋2）',
+        cost: { cover: 2 },
+        when: () => elementChapterMaterials.every((id) => chapterCandidates(c.g, c.p, id).length > 0),
+      },
+      function* () {
+        const { g, p } = c;
+        const materials: CardInst[] = [];
+        for (const id of elementChapterMaterials) {
+          const candidates = chapterCandidates(g, p, id);
+          const [key] = yield* ask(g, {
+            player: p, title: `【元素之章】選擇 1 張【${id}】放到牌組底`, min: 1, max: 1,
+            options: candidates.map((card) => cardOpt(card, p, `${id}（${materialZoneLabels[card.zone as keyof typeof materialZoneLabels]}）`)),
+          });
+          const selected = candidates.find((card) => `c${card.uid}` === key);
+          if (!selected) return;
+          materials.push(selected);
+        }
+        if (!materials.every((card) => chapterCandidates(g, p, card.id).includes(card))) return;
+        for (const card of materials) move(g, card, 'deck');
+        const weapon = Z(g, p, 'gear').find((card) => data(card).slot === '武器');
+        if (weapon) {
+          move(g, weapon, 'deck');
+          const action = isExCardId(weapon.id) ? '移除遊戲' : '放到牌組底';
+          log(g, `【元素之章】原有武器【${data(weapon).name}】${action}`);
+        }
+        newCard(g, elementChapterExId, p, 'gear');
+        log(g, `【元素之章】三種元素飾品各 1 張放到牌組底，裝備 [${elementChapterExId}]`);
+      },
+    ),
+  },
+});
+
+const Ex元素之章 = defineSource({
+  id: elementChapterExId,
+  at: 'gear',
+  on: {
+    onMyPlay: (c) => {
+      if (!data(c.card).traits.some((trait) => ELEMENT_TRAITS.includes(trait))) return;
+      const { g, p } = c;
+      const cover = ELEMENT_TRAITS.length - elementalTraitsInCombat(g, p).size;
+      const label = `【${elementChapterExId}】回復 1，抽 1，對方直擊 1`;
+      return c.effect(
+        cover > 0 ? { label: `${label}（蓋${cover}）`, cost: { cover } } : { label, confirm: `${label}（不需蓋牌），要發動嗎？` },
+        function* () {
+          if (cover === 0) activate(g, p, c.self!);
+          recover(g, p, 1);
+          yield* drawByEffect(g, p, 1);
+          yield* directHit(g, other(p), 1);
+        },
+      );
+    },
+  },
+});
+
 // 元素法典（法師飾品）：[蓋3] 當我方收招時，且我方戰鬥區有【元素】特徵時，
 // 從表側經驗選擇 1 張有相同【元素】特徵的卡加入手牌。戰鬥區含招式卡疊與追擊卡疊；只能拿 1 張；
 // 蓋3 先付，所以可選的是付完之後仍是表側的經驗；沒有符合的卡就不能發動
@@ -130,9 +209,8 @@ export const 元素法典 = defineSource({
   at: 'gear',
   on: {
     onPass: (c) => {
-      const present = () => new Set(combatZone(c.g, c.p).flatMap((card) => data(card).traits.filter((t) => ELEMENT_TRAITS.includes(t))));
       const candidates = (afterCover: boolean) => {
-        const elements = present();
+        const elements = elementalTraitsInCombat(c.g, c.p);
         const pool = faceUpExp(c.g, c.p);
         return (afterCover ? pool.slice(3) : pool).filter((card) => data(card).traits.some((t) => elements.has(t)));
       };
@@ -269,6 +347,6 @@ export const Ex朱雀 = exBeast('Ex-朱雀', {
 export const Ex青龍 = exBeast('Ex-青龍', { ask: { breakCapacityBonus: () => 1 } });
 
 export const MAGE_SOURCES = [
-  冰與雷之曲, 火球, Explosion, 冰霜護甲, 電弧, 力量爆破, 整理魔導書, 閃電新星, 冰茅,
+  冰與雷之曲, 火與雷之樂, 冰與火之歌, 元素之章, Ex元素之章, 火球, Explosion, 冰霜護甲, 電弧, 力量爆破, 整理魔導書, 閃電新星, 冰茅,
   聖獸白虎, 聖獸玄武, 聖獸朱雀, 聖獸青龍, Ex白虎, Ex玄武, Ex朱雀, Ex青龍, 四方聖杖, 元素法典, 法師,
 ];

@@ -253,7 +253,7 @@ const 追擊戰衣 = defineSource({
   id: '追擊戰衣',
   at: 'gear',
   ask: {
-    pursuitAlwaysFails: () => true,
+    coverReturnedPursuit: () => true,
     flatDef: (c) => combatZone(c.g, c.p).filter(hasPursuitEffect).length,
   },
 });

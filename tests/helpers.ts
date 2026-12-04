@@ -17,8 +17,7 @@ export function setZones(g: GameCtx, p: PlayerId, zones: Zones): void {
       // 以 ~ 開頭表示覆蓋中的經驗卡；結尾 @N 表示持續時間指示物 N 個（增益區用）
       const covered = id.startsWith('~');
       const [name, counters] = (covered ? id.slice(1) : id).split('@');
-      const c = newCard(g, name, p, z);
-      c.covered = covered;
+      const c = newCard(g, name, p, z, 'back', covered);
       if (counters) c.counters = Number(counters);
     }
   }

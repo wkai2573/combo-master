@@ -10,5 +10,5 @@ export const EX_PREFIX = 'Ex-';
 /** 這張卡是不是 Ex 卡 */
 export const isExCardId = (id: string): boolean => id.startsWith(EX_PREFIX);
 
-/** Ex 效果來源登記的常駐區域：經驗區或增益區 */
-export type ExZone = 'exp' | 'buff';
+/** Ex 效果來源登記的常駐區域：經驗區、增益區或裝備區 */
+export type ExZone = 'exp' | 'buff' | 'gear';

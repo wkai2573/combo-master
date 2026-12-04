@@ -2,7 +2,7 @@
 // 兩邊只在函式本體裡用對方，且 effects 的預設實例延後到第一次使用才建立，所以載入順序不影響。
 // tests/moduleLoad.test.ts 守著這件事。
 import { fire, fireDiscarded } from './effects';
-import { activate, ask, confirm, data, discard, log, mark, pname, settle, Z, type GameCtx, type Gen } from './ops';
+import { activate, ask, confirm, data, discard, log, mark, pname, settle, sortExperience, Z, type GameCtx, type Gen } from './ops';
 import type { CardInst, PlayerId } from './types';
 
 // ───────────────────────── 費用 ─────────────────────────
@@ -67,7 +67,10 @@ export function cover(g: GameCtx, p: PlayerId, n: number): CardInst[] {
       done.push(c);
     }
   }
-  if (done.length > 0) g.touched++;
+  if (done.length > 0) {
+    sortExperience(Z(g, p, 'exp'));
+    g.touched++;
+  }
   return done;
 }
 

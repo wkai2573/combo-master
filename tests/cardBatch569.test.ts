@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getCard, PLAYABLE_CARDS } from '../src/data/cards';
-import { playables, pursuitWouldSucceed } from '../src/engine/combat';
+import { playables, pursuitWouldSucceed, returnStep } from '../src/engine/combat';
 import { pay } from '../src/engine/cost';
 import { directHit, fire, query } from '../src/engine/effects';
 import { Z } from '../src/engine/ops';
@@ -106,7 +106,7 @@ describe('第 569 版新卡', () => {
     expect(Z(g, 0, 'exp').map((card) => card.covered)).toEqual([true, true, false]);
   });
 
-  it('弩砲以招式卡疊頂的連擊值限制對方出招，追擊戰衣使必定成功的牌也失敗', () => {
+  it('弩砲依招式疊頂限制出招，追擊戰衣使追擊卡以裏側歸還', () => {
     const g = scenario({
       phase: '回合開始', singlePhase: true,
       p0: { moves: ['追跡箭矢'], stunt: ['魅影射擊'], pursuit: ['地雷陷阱'], gear: ['弩砲', '追擊戰衣'], deck: ['追跡箭矢', '黑桃8'] },
@@ -116,7 +116,11 @@ describe('第 569 版新卡', () => {
     expect(allowed).toHaveLength(8);
     expect(allowed).not.toContain(getCard('追跡箭矢').combo);
     expect(query(g, 0, 'flatDef')).toBe(3);
-    expect(pursuitWouldSucceed(g, 0, Z(g, 0, 'deck')[0])).toBe(false);
+    expect(pursuitWouldSucceed(g, 0, Z(g, 0, 'deck')[0])).toBe(true);
+    drive(returnStep(g));
+    expect(Z(g, 0, 'exp').map((card) => [card.id, card.covered])).toEqual([
+      ['追跡箭矢', false], ['魅影射擊', false], ['地雷陷阱', true],
+    ]);
   });
 
   it('0利率一打出就把表側 Ex-貸款加入我方經驗區', () => {

@@ -34,6 +34,6 @@ function presetZones(g: GameCtx, p: PlayerId, zones: ZonePresets): void {
   for (const zone of ['discard', 'rage', 'gear', 'buff'] as const) put(g, p, zone, zones[zone] ?? []);
   for (const card of zones.exp ?? []) {
     const covered = typeof card !== 'string';
-    newCard(g, covered ? card.id : card, p, 'exp').covered = covered;
+    newCard(g, covered ? card.id : card, p, 'exp', 'back', covered);
   }
 }

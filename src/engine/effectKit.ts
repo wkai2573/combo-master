@@ -113,7 +113,8 @@ export interface Queries {
   aimLevel: number;
   /** 追擊次數加成（加總） */
   pursuitBonus: number;
-  pursuitAlwaysFails: boolean;
+  coverReturnedPursuit: boolean;
+  directHitToRage: boolean;
   firstPriority: number;
   blockOwnMove: boolean;
   blockFoeMove: boolean;
@@ -143,7 +144,8 @@ export interface QueryArgs {
   aimLimit: [];
   aimLevel: [];
   pursuitBonus: [];
-  pursuitAlwaysFails: [];
+  coverReturnedPursuit: [];
+  directHitToRage: [];
   firstPriority: [];
   blockOwnMove: [card: CardInst];
   blockFoeMove: [card: CardInst];
@@ -232,6 +234,8 @@ export interface EffectSource {
   /** 卡名或角色名 */
   id: string;
   at: Place;
+  /** 表側在經驗區時固定於哪一端，同位置的卡保留相對順序 */
+  expPosition?: 'front' | 'back';
   on?: { [K in EventKey]?: HandlerSpec<EventHandler<K>> };
   ask?: { [K in QueryKey]?: HandlerSpec<QueryHandler<K>> };
   /** 招式靜態修正，不吃 Ctx */

@@ -287,6 +287,21 @@
     "A99": {
       "template": "move"
     },
+    "A100": {
+      "template": "move"
+    },
+    "A101": {
+      "template": "move"
+    },
+    "A102": {
+      "template": "move"
+    },
+    "A103": {
+      "template": "move"
+    },
+    "A104": {
+      "template": "move"
+    },
     "E1": {
       "template": "equipment"
     },
@@ -326,6 +341,18 @@
     "E13": {
       "template": "equipment"
     },
+    "E14": {
+      "template": "equipment"
+    },
+    "E15": {
+      "template": "equipment"
+    },
+    "E16": {
+      "template": "equipment"
+    },
+    "E17": {
+      "template": "equipment"
+    },
     "X1": {
       "template": "ex-move"
     },
@@ -361,6 +388,9 @@
     },
     "X12": {
       "template": "ex-buff"
+    },
+    "X13": {
+      "template": "equipment"
     }
   }
 }

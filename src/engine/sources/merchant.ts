@@ -2,21 +2,22 @@ import { isExCardId } from '../../data/exCards';
 import { canPay, chooseX, faceUpExp, pay } from '../cost';
 import { directHit, discardCards, drawByEffect, hasExpEffect } from '../effects';
 import { defineSource, lasting, slot, type EffectSource } from '../effectKit';
-import { activate, awakened, chooseCards, confirm, data, log, move, newCard, pname, recover, settle, Z, type GameCtx, type Gen } from '../ops';
+import { activate, awakened, chooseCards, confirm, data, expPosition, log, move, newCard, pname, recover, settle, sortExperience, toExp, Z, type GameCtx, type Gen } from '../ops';
 import { other, type CardInst, type PlayerId } from '../types';
 
-/** 可以放到最前方的表側經驗：已經在經驗區最前方的那張不用選 */
-const frontCandidates = (g: GameCtx, p: PlayerId) => faceUpExp(g, p).filter((card) => card !== Z(g, p, 'exp')[0]);
+/** 選擇沒有固定位置、且還沒排在有市無價之後第一位的表側經驗 */
+const frontCandidates = (g: GameCtx, p: PlayerId) => {
+  const first = Z(g, p, 'exp').find((card) => expPosition(card) !== 'front');
+  return faceUpExp(g, p).filter((card) => !expPosition(card) && card !== first);
+};
 
-/** 把 1 張表側經驗放到經驗區最前方（裏側的卡位置不動，放到的是整個經驗區的最前方，之後蓋X 從最前面的表側開始蓋） */
+/** 把 1 張表側經驗放到最前方，保留固定位置的經驗 */
 function* moveToFront(g: GameCtx, p: PlayerId, who: string): Gen {
   const [pick] = yield* chooseCards(g, p, `【${who}】選擇 1 張表側經驗放到經驗區最前方`, frontCandidates(g, p), 1, 1);
   // 提示等待期間經驗區可能被作弊改動：選到的卡已經不是表側經驗就不處理
   const exp = Z(g, p, 'exp');
   if (!pick || pick.covered || !exp.includes(pick)) return;
-  exp.splice(exp.indexOf(pick), 1);
-  exp.unshift(pick);
-  g.touched++;
+  move(g, pick, 'exp', 'top');
   log(g, `【${who}】${pname(g, p)} 將經驗【${data(pick).name}】放到經驗區最前方`);
 }
 
@@ -139,7 +140,10 @@ export const 公開資訊 = coverReaction(
       // 提示等待期間經驗區可能被作弊改動：選到的卡已經不是裏側經驗就略過
       if (card.covered && Z(g, p, 'exp').includes(card)) card.covered = false;
     }
-    if (opened.length > 0) g.touched++;
+    if (opened.length > 0) {
+      sortExperience(Z(g, p, 'exp'));
+      g.touched++;
+    }
     log(g, `【公開資訊】${pname(g, p)} 翻開 ${opened.length} 張裏側經驗`);
     if (Z(g, p, 'exp').includes(self)) yield* discardCards(g, [self]);
     log(g, `【公開資訊】${pname(g, p)} 捨棄此卡`);
@@ -169,10 +173,7 @@ export const 財富管理 = coverReaction(
       { label: '【財富管理】將牌組上方 3 張卡以裏側放入經驗區', mandatory: true },
       () => {
         const top = Z(c.g, c.p, 'deck').slice(0, 3);
-        for (const card of top) {
-          move(c.g, card, 'exp');
-          card.covered = true;
-        }
+        for (const card of top) toExp(c.g, card, true);
         log(c.g, `【財富管理】${pname(c.g, c.p)} 將牌組上方 ${top.length} 張卡以裏側放入經驗區`);
       },
     ),
@@ -232,14 +233,17 @@ export const 捕熊陷阱 = {
 } satisfies EffectSource;
 
 // 作假帳（商人）：[發_蓋1] 將 1 張表側經驗放到最前方
-// 蓋 1 一定從最前面的表側經驗開始，付完之後經驗區最前面的卡必定是裏側，剩下的表側經驗全都能選。
-// 發動前表側經驗不到 2 張，付完就沒有可選的卡，不提供發動（不白付費用）
+// 付完蓋1 後，至少要有 1 張位置可調整的表側經驗。
 export const 作假帳 = defineSource({
   id: '作假帳',
   at: 'moves',
   on: {
     onPlay: (c) => c.effect(
-      { label: '【作假帳】將 1 張表側經驗放到最前方（蓋1）', cost: { cover: 1 }, when: () => faceUpExp(c.g, c.p).length >= 2 },
+      {
+        label: '【作假帳】將 1 張表側經驗放到最前方（蓋1）',
+        cost: { cover: 1 },
+        when: () => faceUpExp(c.g, c.p).slice(1).some((card) => !expPosition(card)),
+      },
       function* () {
         // 付費時的蓋反應可能改變經驗區，沒有可選的卡就不處理
         if (frontCandidates(c.g, c.p).length === 0) return;
@@ -272,6 +276,7 @@ export const 煉金印記 = defineSource({
         const card = Z(c.g, c.p, 'exp').find((entry) => entry.covered);
         if (!card) return;
         card.covered = false;
+        sortExperience(Z(c.g, c.p, 'exp'));
         c.g.touched++;
         log(c.g, `【煉金印記】${pname(c.g, c.p)} 翻開 1 張裏側經驗`);
       },
@@ -290,4 +295,31 @@ const 零利率 = defineSource({
   },
 });
 
-export const MERCHANT_SOURCES = [招財貓, 商人, 交涉, 即時停損, 強力過件, 公開資訊, 低價買進, 高價賣出, 財富管理, Ex貸款, 捕熊陷阱, 作假帳, 煉金印記, 零利率];
+const 有價無市狀態 = slot('有價無市', () => ({ bonus: 0 }));
+const 有價無市加成 = lasting(({ g, p }: { g: GameCtx; p: PlayerId }) => 有價無市狀態.read(g, p).bonus);
+const 有價無市 = defineSource({
+  ...coverReaction('有價無市', '回復 1，本回合 +1+1，追擊+1', (g, p) => {
+    recover(g, p, 1);
+    有價無市狀態.of(g, p).bonus++;
+    log(g, `【有價無市】${pname(g, p)} 本回合 +1+1，追擊+1`);
+  }, {}, '有價無市'),
+  expPosition: 'back',
+  ask: { flatAtk: 有價無市加成, flatDef: 有價無市加成, pursuitBonus: 有價無市加成 },
+});
+
+const 有市無價 = defineSource({
+  id: '有市無價',
+  at: 'exp',
+  expPosition: 'front',
+  on: {
+    turnStart: (c) => c.effect(
+      { label: '【有市無價】回復 1，抽 1', mandatory: true, group: '有市無價' },
+      function* () {
+        recover(c.g, c.p, 1);
+        yield* drawByEffect(c.g, c.p, 1);
+      },
+    ),
+  },
+});
+
+export const MERCHANT_SOURCES = [招財貓, 商人, 交涉, 即時停損, 強力過件, 公開資訊, 低價買進, 高價賣出, 財富管理, Ex貸款, 捕熊陷阱, 作假帳, 煉金印記, 零利率, 有價無市, 有市無價];

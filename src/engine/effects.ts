@@ -1,7 +1,7 @@
 import { isExCardId, type ExZone } from '../data/exCards';
 import { judgeTop } from './combat';
 import { canPay, optionalPay } from './cost';
-import { awakened, confirm, discard, draw, log, order, pname, Z, type GameCtx, type Gen } from './ops';
+import { awakened, confirm, discard, draw, log, order, pname, takeDamage, Z, type GameCtx, type Gen } from './ops';
 import {
   EVENT_TITLES, NO_MOVE_RULES, SUBJECTS,
   type Ctx, type EffectSource, type EventKey, type FireArgList, type FireArgs, type MoveRules, type Offer, type Place,
@@ -83,7 +83,8 @@ const FOLD: { [K in QueryKey]: Fold<K> } = {
   aimLimit: sum,
   aimLevel: sum,
   pursuitBonus: sum,
-  pursuitAlwaysFails: any,
+  coverReturnedPursuit: any,
+  directHitToRage: any,
   firstPriority: sum,
   blockOwnMove: any,
   blockFoeMove: any,
@@ -128,7 +129,8 @@ export interface Effects {
    * 一張卡的效果登記在單一放置位置；將來若有卡同時有經驗效果與其他位置的效果，要先擴充登記表，一致性測試會提醒
    */
   hasExpEffect(id: string): boolean;
-  /** Ex 卡的效果來源登記在哪個區域（經驗區或增益區）；不是 Ex 卡的條目、還沒登記的卡回傳 undefined */
+  expPositionOf(id: string): EffectSource['expPosition'];
+  /** Ex 卡的效果來源登記在哪個區域；未登記則回傳 undefined */
   exZoneOf(id: string): ExZone | undefined;
 }
 
@@ -235,9 +237,10 @@ export function createEffects(sources: readonly EffectSource[]): Effects {
   }
 
   return { windowEffects, fire, fireEach, query, moveRules, hasEffect: registry.has, hasExpEffect: (id: string) => registry.byId.get(id)?.at === 'exp',
+    expPositionOf: (id: string) => registry.byId.get(id)?.expPosition,
     exZoneOf: (id: string) => {
       const at = registry.byId.get(id)?.at;
-      return isExCardId(id) && (at === 'exp' || at === 'buff') ? at : undefined;
+      return isExCardId(id) && (at === 'exp' || at === 'buff' || at === 'gear') ? at : undefined;
     },
   } as unknown as Effects;
 }
@@ -269,6 +272,11 @@ export function* fireDiscarded(g: GameCtx, cards: readonly CardInst[]): Gen {
 
 /** 直擊X：把牌組上方 X 張卡移入棄牌區（不經過防禦）。 */
 export function* directHit(g: GameCtx, p: PlayerId, n: number): Gen {
+  if (query(g, p, 'directHitToRage')) {
+    const moved = takeDamage(g, p, n);
+    if (moved > 0) log(g, `${pname(g, p)} 受到直擊 ${moved}（牌組上方改放入怒氣區）`);
+    return;
+  }
   const cards = Z(g, p, 'deck').slice(0, n);
   if (!cards.length) return;
   log(g, `${pname(g, p)} 受到直擊 ${cards.length}（牌組上方放入棄牌區）`);
@@ -287,4 +295,5 @@ export const moveRules: Effects['moveRules'] = (cardId) => effects().moveRules(c
 /** 這個卡名或角色名有沒有實作效果，涵蓋招式、裝備、增益與角色 */
 export const hasEffect = (id: string): boolean => effects().hasEffect(id);
 export const hasExpEffect = (id: string): boolean => effects().hasExpEffect(id);
+export const expPositionOf = (id: string): EffectSource['expPosition'] => effects().expPositionOf(id);
 export const exZoneOf = (id: string): ExZone | undefined => effects().exZoneOf(id);

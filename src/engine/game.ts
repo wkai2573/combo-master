@@ -367,6 +367,8 @@ function* buffPhase(g: Game): Gen {
     move(g, card, data(card).kind === 'equip' ? 'gear' : 'buff');
     log(g, `${pname(g, p)} 打出${data(card).kind === 'equip' ? '裝備' : '增益'}【${data(card).name}】`);
     mark(g, g.state.log[g.state.log.length - 1], { type: 'info' });
+    yield* fire(g, p, 'onPlay', { card });
+    checkWin(g);
   }
   checkWin(g);
 }
