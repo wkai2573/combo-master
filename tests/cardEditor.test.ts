@@ -1,28 +1,80 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker from '../server/src/cardEditorWorker';
 import { cardTable } from '../src/data/cardTableData';
 import { applyDiff, emptyDraft, type Draft, type Edit } from '../src/data/cardTableDraft';
 import { editorPath, rebaseDraft, temporaryNumber, type EditorState } from '../src/data/cardTableSync';
 import { sqliteD1 } from './sqliteD1';
 
-const origin = 'https://game.tempura.page';
-const editor = 'editor@example.test';
-const maintainer = 'maintainer@example.test';
+const origin = 'https://card-editor.example.test';
+const editor = 'editor-user';
+const maintainer = 'maintainer-user';
+const sessionName = 'card_editor_session';
 let env: Parameters<typeof worker.fetch>[1];
+let sessions: Record<string, string>;
 
-beforeEach(() => {
-  env = { DB: sqliteD1(['0003-card-editor.sql']), CARD_EDITOR_AUD: 'card-table', CARD_EDITOR_MAINTAINERS: maintainer };
+/** 假的 GitHub：授權碼對應帳號與倉庫寫入權限。顯示名稱保留大小寫，驗證系統要自己轉小寫 */
+const accounts: Record<string, { login: string; push: boolean; outage?: boolean }> = {
+  [editor]: { login: 'Editor-User', push: true },
+  [maintainer]: { login: 'Maintainer-User', push: true },
+  reader: { login: 'Reader', push: false },
+  flaky: { login: 'Flaky', push: true, outage: true },
+};
+const githubCalls: string[] = [];
+
+function fakeGithub() {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    githubCalls.push(url);
+    if (url === 'https://github.com/login/oauth/access_token') {
+      const form = new URLSearchParams(String(init?.body));
+      if (form.get('client_id') !== 'client-id' || form.get('client_secret') !== 'client-secret') return Response.json({ error: 'incorrect_client_credentials' });
+      const code = form.get('code') ?? '';
+      return Object.hasOwn(accounts, code) ? Response.json({ access_token: 'token-' + code, token_type: 'bearer', scope: '' })
+        : Response.json({ error: 'bad_verification_code' });
+    }
+    const code = new Headers(init?.headers).get('authorization')?.replace('Bearer token-', '') ?? '';
+    const account = accounts[code];
+    if (!account) return new Response('{}', { status: 401 });
+    if (url === 'https://api.github.com/user') return Response.json({ login: account.login });
+    if (url === 'https://api.github.com/repos/wkai2573/combo-master' && account.outage) return new Response('{}', { status: 503 });
+    if (url === 'https://api.github.com/repos/wkai2573/combo-master')
+      return Response.json({ permissions: { admin: false, maintain: false, push: account.push, triage: true, pull: true } });
+    return new Response('{}', { status: 404 });
+  });
+}
+
+const cookiesOf = (response: Response) => response.headers.getSetCookie().map((cookie) => cookie.split(';')[0]);
+const call = (path: string, init?: RequestInit) => worker.fetch(new Request(origin + editorPath + path, init), env);
+
+async function startLogin() {
+  const response = await call('/login');
+  return { response, state: new URL(response.headers.get('location') ?? origin).searchParams.get('state') ?? '', cookie: cookiesOf(response).join('; ') };
+}
+
+async function signIn(code: string) {
+  const { state, cookie } = await startLogin();
+  const response = await call(`/callback?code=${code}&state=${state}`, { headers: { cookie } });
+  return { response, session: cookiesOf(response).find((item) => item.startsWith(sessionName + '=') && !item.endsWith('=')) };
+}
+
+beforeEach(async () => {
+  githubCalls.length = 0;
+  fakeGithub();
+  env = { DB: sqliteD1(['0003-card-editor.sql']), GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret',
+    CARD_EDITOR_SESSION_KEY: 'test-session-key-for-card-editor', CARD_EDITOR_MAINTAINERS: 'Maintainer-User' };
+  sessions = {};
+  for (const code of [editor, maintainer, 'reader']) sessions[code] = (await signIn(code)).session ?? '';
 });
 
-const access = (email: string, aud = 'card-table') => ({ access: {
-  aud, getIdentity: async () => ({ email }),
-} });
-const send = (path: string, actor: string | null = editor, body?: unknown, aud?: string, from = origin) => worker.fetch(
-  new Request(origin + editorPath + path, body === undefined ? {} : {
-    method: 'POST', headers: { 'content-type': 'application/json', origin: from }, body: JSON.stringify(body),
-  }), env, actor ? access(actor, aud) : {},
-);
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+const send = (path: string, actor: string | null = editor, body?: unknown, from = origin) => call(path, {
+  headers: { ...(actor && sessions[actor] ? { cookie: sessions[actor] } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json', origin: from }) },
+  ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+});
 const get = async (actor = editor): Promise<EditorState> => (await send('/draft', actor)).json();
 const save = (state: EditorState, draft: Draft, actor = editor, operation = crypto.randomUUID()) => send('/draft', actor, {
   operation, actor, baseline: state.baseline, before: state.draft, draft,
@@ -34,42 +86,94 @@ const editAtk: Edit = { uid: 'A12', field: 'atk', base: 2, value: 3 };
 const editDef: Edit = { uid: 'A12', field: 'def', base: 6, value: 8 };
 const withEdits = (...edits: Edit[]): Draft => ({ ...emptyDraft(), edits });
 
-describe('卡表共編 HTTP', () => {
-  it('在 Worker 靜態資產路由後驗證 Access 簽章、來源與受眾', async () => {
-    const issuer = 'https://card-editor-example.cloudflareaccess.com';
-    const { privateKey, publicKey } = await generateKeyPair('RS256');
-    const key = await exportJWK(publicKey);
-    const fetchKeys = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-      expect(String(url)).toBe(issuer + '/cdn-cgi/access/certs');
-      return Response.json({ keys: [{ ...key, kid: 'card-editor-key', alg: 'RS256' }] });
-    });
-    try {
-      const sign = (aud: string, expires: string) => new SignJWT({ email: maintainer })
-        .setProtectedHeader({ alg: 'RS256', kid: 'card-editor-key' })
-        .setIssuer(issuer).setAudience(aud).setSubject('member').setExpirationTime(expires).sign(privateKey);
-      const getWithToken = (token: string) => worker.fetch(new Request(origin + editorPath + '/draft', {
-        headers: { 'cf-access-jwt-assertion': token },
-      }), { ...env, CARD_EDITOR_TEAM_DOMAIN: issuer }, {});
-      const result = await getWithToken(await sign('card-table', '1h'));
-      expect(result.status).toBe(200);
-      expect(await result.json()).toMatchObject({ actor: maintainer, maintainer: true });
-      expect((await getWithToken(await sign('different-audience', '1h'))).status).toBe(403);
-      expect((await getWithToken(await sign('card-table', '-1h'))).status).toBe(403);
-    } finally {
-      fetchKeys.mockRestore();
-    }
+describe('GitHub 登入', () => {
+  it('登入頁導向 GitHub 授權，附上 state 並在 Cookie 留下同一個值', async () => {
+    const { response, state, cookie } = await startLogin();
+    const location = new URL(response.headers.get('location')!);
+    expect(response.status).toBe(302);
+    expect(location.origin + location.pathname).toBe('https://github.com/login/oauth/authorize');
+    expect(location.searchParams.get('client_id')).toBe('client-id');
+    expect(location.searchParams.get('redirect_uri')).toBe(origin + editorPath + '/callback');
+    expect(state.length).toBeGreaterThanOrEqual(16);
+    expect(cookie).toContain(state);
+    expect(response.headers.getSetCookie().join(';')).toMatch(/HttpOnly/i);
   });
 
-  it('Cloudflare Access 身分、應用程式、來源和維護權限各自檢查', async () => {
+  it('登入後取得 90 天的 HttpOnly 工作階段，並可編輯、查看修改紀錄', async () => {
+    const { response, session } = await signIn(editor);
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/cardTable/?editor=1');
+    const header = response.headers.getSetCookie().find((item) => item.startsWith(sessionName + '='))!;
+    expect(header).toMatch(/HttpOnly/i);
+    expect(header).toMatch(/Secure/i);
+    expect(header).toMatch(/SameSite=Lax/i);
+    expect(header).toContain(`Max-Age=${90 * 24 * 60 * 60}`);
+    expect(session).toBeTruthy();
+    const state = await get();
+    expect(state).toMatchObject({ actor: editor, maintainer: false });
+    expect((await save(state, withEdits(editAtk))).status).toBe(200);
+    expect((await (await send('/history')).json()).entries[0]).toMatchObject({ actor: editor });
+  });
+
+  it('回呼的 state 不符或沒有登入前的 state 時拒絕，也不發工作階段', async () => {
+    const { state, cookie } = await startLogin();
+    const wrong = await call(`/callback?code=${editor}&state=${state}x`, { headers: { cookie } });
+    expect(wrong.status).toBe(403);
+    expect(cookiesOf(wrong).find((item) => item.startsWith(sessionName + '='))).toBeUndefined();
+    expect((await call(`/callback?code=${editor}&state=${state}`)).status).toBe(403);
+  });
+
+  it('授權碼無效時拒絕登入', async () => {
+    const { response, session } = await signIn('bad-code');
+    expect(response.status).toBe(403);
+    expect(session).toBeUndefined();
+  });
+
+  it('GitHub 暫時查不到倉庫權限時回報稍後再試，不把錯誤判定存成 90 天的唯讀工作階段', async () => {
+    const { response, session } = await signIn('flaky');
+    expect(response.status).toBe(502);
+    expect(session).toBeUndefined();
+  });
+
+  it('登出會清除工作階段，之後的操作被拒絕', async () => {
+    expect((await send('/draft')).status).toBe(200);
+    const response = await send('/logout', editor, {});
+    expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie().find((item) => item.startsWith(sessionName + '='))).toMatch(/Max-Age=0/);
+    sessions.signedOut = '';
+    expect((await send('/draft', 'signedOut')).status).toBe(403);
+  });
+});
+
+describe('卡表共編 HTTP', () => {
+  it('未登入、工作階段遭竄改或過期時都被拒絕', async () => {
     expect((await send('/draft', null)).status).toBe(403);
-    expect((await send('/draft', editor, undefined, 'other')).status).toBe(403);
-    expect((await send('/draft', editor, {}, undefined, 'https://other.example.test')).status).toBe(403);
+    expect((await send('/draft', null, {})).status).toBe(403);
+    const real = sessions[editor];
+    sessions.forged = real.slice(0, -2) + (real.endsWith('AA') ? 'BB' : 'AA');
+    expect((await send('/draft', 'forged')).status).toBe(403);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 91 * 24 * 60 * 60 * 1000);
+    expect((await send('/draft')).status).toBe(403);
+  });
+
+  it('沒有倉庫寫入權限的帳號登入後，所有讀寫端點都被拒絕', async () => {
+    expect(sessions.reader).toBeTruthy();
+    const state = await get(editor);
+    expect((await send('/draft', 'reader')).status).toBe(403);
+    expect((await send('/history', 'reader')).status).toBe(403);
+    expect((await save(state, withEdits(editAtk), 'reader')).status).toBe(403);
+    expect((await apply(state, '/export', 'reader')).status).toBe(403);
+  });
+
+  it('維護者以帳號清單認定且不分大小寫，一般編輯者不能清空或復原，來源不符的寫入被拒', async () => {
     const state = await get();
     expect(state.maintainer).toBe(false);
+    expect(await get(maintainer)).toMatchObject({ actor: maintainer, maintainer: true });
     expect((await apply(state, '/clear', editor)).status).toBe(403);
     expect((await apply(state, '/restore', editor, { target: 1 })).status).toBe(403);
+    expect((await send('/draft', editor, {}, 'https://other.example.test')).status).toBe(403);
     expect((await apply(state, '/draft', editor, { actor: maintainer })).status).toBe(409);
-    expect((await send('/login')).headers.get('location')).toBe('/cardTable/?editor=1');
   });
 
   it('兩人改動不同欄位會併存，修改同欄會保留雲端並回報差異', async () => {
