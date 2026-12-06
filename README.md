@@ -157,14 +157,14 @@ Ex 卡的名稱須以 `Ex-` 開頭，卡表的「Ex-卡名」關鍵字統一說�
 
 #### 部署共編 Worker
 
-共編 Worker 目前由開發者在自己的 Cloudflare 帳戶手動部署，修改卡表或相關程式並提交後，要執行 `bun run server:card-editor:deploy` 讓共編頁跟上遊戲版本，否則共編頁會提示重新載入。
+共編 Worker 部署在開發者自己的 Cloudflare 帳戶。推送到 `main` 後，發布流程會自動建置並部署（見下方第 6 步，已設定），共編頁跟著遊戲版本更新。發布流程沒跑或失敗時，可在本機執行 `bun run build:card-editor` 與 `bun run server:card-editor:deploy` 手動部署，否則共編頁會提示重新載入。
 
 1. 建立 GitHub OAuth App（GitHub 帳戶設定的 Developer settings 下的 OAuth Apps）。Homepage URL 填共編網址，Authorization callback URL（新版表單叫 Redirect URI）填 `https://combo-master-card-editor.combo-master-tcg.workers.dev/combo-master/cardTable/editor/callback`。**取消勾選「Expire user access tokens」**：Worker 不會用 refresh token 換新憑證，憑證 8 小時過期後，下一次權限複查會被 GitHub 拒絕，共同編輯者會被降為唯讀。建立後產生 client secret。
 2. 設定 Worker 的機密：依序執行 `bunx wrangler@4 secret put GITHUB_CLIENT_ID --config server/card-editor.wrangler.toml`、`GITHUB_CLIENT_SECRET`、`CARD_EDITOR_SESSION_KEY`。最後一個是自己產生的一長串隨機字串，用來加密登入 Cookie，例如 `node -e "console.log(crypto.randomUUID() + crypto.randomUUID())"`。換掉它會讓所有人登出。維護者清單在 `server/card-editor.wrangler.toml` 的 `[vars]`。
 3. 首次部署時依序執行 `bun run server:db:migrate:0003`、`bun run build:card-editor` 和 `bun run server:card-editor:deploy`。之後只需要後兩個。
 4. **舊版曾用 Cloudflare Access 保護這個 Worker。** 部署新版前，先到 Cloudflare Zero Trust 的 Access 控制 → 應用程式，刪除或停用這個 Worker 的 Access 應用程式（Worker 設定頁的「網域」分頁顯示「任何人皆可造訪」不代表沒有 Access，要以 Zero Trust 的應用程式清單為準），並刪掉 Worker 變數 `CARD_EDITOR_AUD`、`CARD_EDITOR_TEAM_DOMAIN`。否則 Access 會擋在 GitHub 登入前面，所有請求都被導去信箱登入。
 5. 用兩種帳號各驗證一次：共同編輯者登入後可編輯，頁首顯示帳號；不是共同編輯者的 GitHub 帳號登入後唯讀並看到說明；未登入可瀏覽但不能編輯。如果共同編輯者登入後仍是唯讀，代表 GitHub 沒有對這個授權回報倉庫權限，需要在登入請求加上 `scope=public_repo`（`server/src/cardEditorAuth.ts` 的授權網址參數）。
-6. 選用：在 GitHub 設定 repository variable `CARD_EDITOR_URL`（共編網址）與 repository secret `CLOUDFLARE_CARD_EDITOR_API_TOKEN`（Worker 部署權杖），推送到 `main` 後發布流程就會自動建置並部署共編 Worker。設定前不會執行，需要倉庫管理員權限。
+6. 選用：在 GitHub 設定 repository variable `CARD_EDITOR_URL`（共編網址）與 repository secret `CLOUDFLARE_CARD_EDITOR_API_TOKEN`（Worker 部署權杖），推送到 `main` 後發布流程就會自動建置並部署共編 Worker。設定前不會執行，有倉庫寫入權限即可用 `gh variable set`、`gh secret set` 設定。權杖用 Cloudflare 的「編輯 Cloudflare Workers」範本建立，帳戶選共編 Worker 所在的帳戶，不要設 IP 過濾。
 
 本機可以執行 `bun run build:card-editor`、`bun run server:db:migrate:0003:local`。要在本機試跑登入，另建一個 OAuth App，callback URL 填 `http://localhost:5173/combo-master/cardTable/editor/callback`（Vite 轉發時會保留原本的主機名稱）。複製 `server/card-editor.wrangler.toml` 到同目錄，移除 `[assets]` 和排程，並把檔案裡原有的 `[vars]` 區段整段換成下方設定。使用 `bunx wrangler@4 dev --local --config <本機設定檔>` 啟動 Worker。設定 `CARD_EDITOR_PROXY=http://127.0.0.1:8787` 後執行 `bun run dev`，開啟 `http://localhost:5173/cardTable/` 點「登入共編」。本機設定檔含機密，不要提交。
 
