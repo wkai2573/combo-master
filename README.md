@@ -133,9 +133,9 @@ bun run assets:download assets-2026-11-27 --force
 
 ## 卡表網頁與差異檔
 
-「連擊大師卡表」隨遊戲部署在同站的 `/combo-master/cardTable/`。本機執行 `bun run dev` 後可開啟 `/cardTable/`。遊戲與卡表頁共用 `src/data/cardTable.json`，其中保存 xlsx 基準卡與角色的覆蓋值，以及新增卡、角色、關鍵字、Ex 卡與永久編號。
+「連擊大師卡表」隨遊戲部署在同站的 `/combo-master/cardTable/`。本機執行 `bun run dev` 後可開啟 `/cardTable/`，沒有連上共編服務時是唯讀的。遊戲與卡表頁共用 `src/data/cardTable.json`，其中保存 xlsx 基準卡與角色的覆蓋值，以及新增卡、角色、關鍵字、Ex 卡與永久編號。
 
-卡片和 Ex 卡可切換卡面或表格，角色和關鍵字直接使用表格。卡片與 Ex 卡分別保留篩選、搜尋、排序及顯示方式；Ex 卡可選擇類型，並依類型編輯適用欄位，切換類型會保留欄位原值。每筆資料占一列，可在儲存格編輯欄位。四個分頁都可新增，並用列尾按鈕上移、下移或刪除。卡面檢視也可拖曳排序。刪除既有項目後可從待刪除清單撤銷。新增角色匯入後先標為待補，待效果實作完成後開放選用。頁面用黃框與原值標示修改，草稿存於目前的瀏覽器。基準版本更新時，已套用的改動會清除，基準值已變動的改動會列入作廢清單。編輯完成後按「匯出差異檔」，把 JSON 檔交給維護者。
+卡片和 Ex 卡可切換卡面或表格，角色和關鍵字直接使用表格。卡片與 Ex 卡分別保留篩選、搜尋、排序及顯示方式；Ex 卡可選擇類型，並依類型編輯適用欄位，切換類型會保留欄位原值。每筆資料占一列。公開卡表是唯讀的，任何人都能瀏覽、篩選、搜尋、排序，並使用卡面合成。要編輯得從頁首的「登入共編」用 GitHub 登入（見下方「卡表共編」），登入的共同編輯者才能在儲存格編輯欄位。四個分頁都可新增，並用列尾按鈕上移、下移或刪除。卡面檢視也可拖曳排序。刪除既有項目後可從待刪除清單撤銷。新增角色匯入後先標為待補，待效果實作完成後開放選用。頁面用黃框與原值標示修改，改動存在所有編輯者共用的草稿。編輯完成後，編輯者在共編頁按「匯出差異檔」，把 JSON 檔交給維護者。
 
 1. 在倉庫根目錄執行 `bun run table "差異檔路徑.json"`。
 2. 閱讀匯入報告並執行 `git diff -- src/data/cardTable.json`。檢查欄位與排序衝突、暫領編號調整，以及待確認用語或待實作效果。匯入僅提示基準卡的文字提案。其餘文字依 `docs/卡片撰寫規範.md` 檢查，並依需要更新引擎效果。報告出現「欄位衝突（未套用）」、「排序衝突」或「刪除衝突」，代表差異檔記錄的基準值已與目前資料檔不同，該筆改動沒有寫入；請向提出者確認後，請對方以最新版卡表頁重新匯出，或由維護者直接改資料檔。
@@ -147,29 +147,33 @@ Ex 卡的名稱須以 `Ex-` 開頭，卡表的「Ex-卡名」關鍵字統一說�
 
 ### 卡表共編
 
-受邀編輯者進入專屬共編網址，用 Cloudflare Access 的電子郵件驗證碼登入。欄位改動會自動儲存。離線時瀏覽器會保留改動，重新連線後補傳。同時修改同一欄、同一份順序，或同時刪除與編輯同一筆資料，後送出的人會看到兩邊的差異並選擇採用哪一份。新增項目在雲端儲存時取得暫領編號。
+共編服務是獨立的 Cloudflare Worker（`combo-master-card-editor`），網址是 `https://combo-master-card-editor.combo-master-tcg.workers.dev`，寫在 `src/cardTable/useCardCloud.ts`，公開卡表的「登入共編」連到這裡。共編網址任何人都能開啟並唯讀瀏覽。用 GitHub 登入後，對 `wkai2573/combo-master` 有 `push` 以上權限（也就是倉庫的共同編輯者）的人可以編輯，其他人登入後仍是唯讀，頁首會說明原因。不用輸入信箱驗證碼，已登入 GitHub 的瀏覽器點一下授權就會回來。
 
-如果草稿存在公開卡表，先在公開卡表點「匯出差異檔」，再到共編頁選擇該檔案，預覽後匯入。共編頁也可找回同一瀏覽器未同步的改動。編輯者都能查看最近 30 天的修改紀錄和匯出差異檔。維護者可復原單次儲存或清空草稿。
+登入狀態維持 90 天。每 6 小時會用使用者本人的憑證向 GitHub 複查權限：被移出共同編輯者或撤銷授權的人，下次複查就降為唯讀。GitHub 暫時連不上時沿用上次結果，最多再撐 24 小時，之後降為唯讀，連線恢復自動復原。維護者由 Worker 變數 `CARD_EDITOR_MAINTAINERS` 的 GitHub 帳號清單決定（不分大小寫），可復原單次儲存或清空草稿。未登入者與沒有編輯權的人看不到共用草稿和修改紀錄。
+
+欄位改動會自動儲存。離線時瀏覽器會保留改動，重新連線後補傳。同時修改同一欄、同一份順序，或同時刪除與編輯同一筆資料，後送出的人會看到兩邊的差異並選擇採用哪一份。新增項目在雲端儲存時取得暫領編號。編輯者可匯入別人提供的差異檔、找回同一瀏覽器未同步的改動，並查看最近 30 天的修改紀錄（操作者顯示 GitHub 帳號）和匯出差異檔。
 
 共編匯出會附上 `cloudRevision`，照上面的指令匯入後一併提交。審核期間可繼續編輯。正式版發布時，已套用的提案會清除，後續提案會以新的正式值作基準。正式版另有不同改動時，共編頁會列為待確認。
 
 #### 部署共編 Worker
 
-1. `server/card-editor.wrangler.toml` 指向專用的 `combo-master-card-editor` Worker 和同名 D1 資料庫。首次部署時依序執行 `bun run server:db:migrate:0003`、`bun run build:card-editor` 和 `bun run server:card-editor:deploy`。記下 Wrangler 顯示的 `workers.dev` 網址。共編的 API 在 Access 設定就緒前會拒絕請求。
-2. 在 Cloudflare Workers & Pages 開啟此 Worker 的 Access 頁籤，保護全部流量。啟用一次性驗證碼，把政策限定於受邀信箱。將應用程式的 AUD Tag 設為 Worker 變數 `CARD_EDITOR_AUD`，團隊網域 `https://<team>.cloudflareaccess.com` 設為 `CARD_EDITOR_TEAM_DOMAIN`，逗號分隔的維護者信箱設為 `CARD_EDITOR_MAINTAINERS`。分別用受邀與未受邀的帳號驗證。 [Cloudflare Workers Access 設定](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
-3. 在 GitHub 設定 repository variable `CARD_EDITOR_URL` 為共編網址，repository secret `CLOUDFLARE_CARD_EDITOR_API_TOKEN` 為新帳戶的 Worker 部署權杖。推送到 `main` 後，現有遊戲發布流程會在公開卡表顯示「登入共編」，並把同一份卡表基準部署到共編 Worker。
+共編 Worker 目前由開發者在自己的 Cloudflare 帳戶手動部署，修改卡表或相關程式並提交後，要執行 `bun run server:card-editor:deploy` 讓共編頁跟上遊戲版本，否則共編頁會提示重新載入。
 
-本機可以執行 `bun run build:card-editor`、`bun run server:db:migrate:0003:local`。如要用 Wrangler 的模擬 Access 帳號，複製 `server/card-editor.wrangler.toml` 到同目錄，移除 `[assets]` 和排程，再加入下方設定。使用 `bunx wrangler@4 dev --local --config <本機設定檔>` 啟動 Worker。設定 `CARD_EDITOR_PROXY=http://127.0.0.1:8787` 後執行 `bun run dev`，從 Vite 提供的 `/cardTable/` 點「登入共編」。
+1. 建立 GitHub OAuth App（GitHub 帳戶設定的 Developer settings 下的 OAuth Apps）。Homepage URL 填共編網址，Authorization callback URL 填 `https://combo-master-card-editor.combo-master-tcg.workers.dev/combo-master/cardTable/editor/callback`。建立後產生 client secret。
+2. 設定 Worker 的機密：依序執行 `bunx wrangler@4 secret put GITHUB_CLIENT_ID --config server/card-editor.wrangler.toml`、`GITHUB_CLIENT_SECRET`、`CARD_EDITOR_SESSION_KEY`。最後一個是自己產生的一長串隨機字串，用來加密登入 Cookie，例如 `node -e "console.log(crypto.randomUUID() + crypto.randomUUID())"`。換掉它會讓所有人登出。維護者清單在 `server/card-editor.wrangler.toml` 的 `[vars]`。
+3. 首次部署時依序執行 `bun run server:db:migrate:0003`、`bun run build:card-editor` 和 `bun run server:card-editor:deploy`。之後只需要後兩個。
+4. **舊版曾用 Cloudflare Access 保護這個 Worker。** 部署新版前，先到 Cloudflare Zero Trust 刪除或停用這個 Worker 的 Access 應用程式，並刪掉 Worker 變數 `CARD_EDITOR_AUD`、`CARD_EDITOR_TEAM_DOMAIN`。否則 Access 會擋在 GitHub 登入前面，所有請求都被導去信箱登入。
+5. 用兩種帳號各驗證一次：共同編輯者登入後可編輯，頁首顯示帳號；不是共同編輯者的 GitHub 帳號登入後唯讀並看到說明；未登入可瀏覽但不能編輯。如果共同編輯者登入後仍是唯讀，代表 GitHub 沒有對這個授權回報倉庫權限，需要在登入請求加上 `scope=public_repo`（`server/src/cardEditorAuth.ts` 的授權網址參數）。
+6. 選用：在 GitHub 設定 repository variable `CARD_EDITOR_URL`（共編網址）與 repository secret `CLOUDFLARE_CARD_EDITOR_API_TOKEN`（Worker 部署權杖），推送到 `main` 後發布流程就會自動建置並部署共編 Worker。設定前不會執行，需要倉庫管理員權限。
+
+本機可以執行 `bun run build:card-editor`、`bun run server:db:migrate:0003:local`。要在本機試跑登入，另建一個 OAuth App，callback URL 填 `http://localhost:5173/combo-master/cardTable/editor/callback`（Vite 轉發時會保留原本的主機名稱）。複製 `server/card-editor.wrangler.toml` 到同目錄，移除 `[assets]` 和排程，並把檔案裡原有的 `[vars]` 區段整段換成下方設定。使用 `bunx wrangler@4 dev --local --config <本機設定檔>` 啟動 Worker。設定 `CARD_EDITOR_PROXY=http://127.0.0.1:8787` 後執行 `bun run dev`，開啟 `http://localhost:5173/cardTable/` 點「登入共編」。本機設定檔含機密，不要提交。
 
 ```toml
 [vars]
-CARD_EDITOR_AUD = "card-editor-local"
-CARD_EDITOR_MAINTAINERS = "editor@example.test"
-CARD_EDITOR_DEV_ORIGIN = "http://localhost:5173"
-
-[access.dev]
-aud = "card-editor-local"
-identity = { email = "editor@example.test" }
+GITHUB_CLIENT_ID = "本機 OAuth App 的 client id"
+GITHUB_CLIENT_SECRET = "本機 OAuth App 的 client secret"
+CARD_EDITOR_SESSION_KEY = "任意一長串隨機字串"
+CARD_EDITOR_MAINTAINERS = "你的 GitHub 帳號"
 ```
 
 ## 卡面合成

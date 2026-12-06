@@ -21,6 +21,14 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.93.0',
+    date: '2026-12-06',
+    items: [
+      { type: 'change', text: '卡表共編改用 GitHub 登入，共同編輯者不必再輸入信箱驗證碼，登入後在同一頁直接編輯。' },
+      { type: 'change', text: '公開卡表改為唯讀，不再有本機草稿與匯出再匯入的步驟。' },
+    ],
+  },
+  {
     version: '0.92.2',
     date: '2026-12-05',
     items: [
