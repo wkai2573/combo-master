@@ -11,7 +11,7 @@ concurrency:
 
 env:
   APP_NAME: combo-master
-  HUB_REPO: ${{ vars.HUB_REPO || 'wkai2573/hub' }}
+  HUB_REPO: wkai2573/hub
 
 jobs:
   publish:
