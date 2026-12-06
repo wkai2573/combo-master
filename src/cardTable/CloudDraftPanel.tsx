@@ -15,11 +15,9 @@ function Change({ item }: { item: DraftConflict }) {
   return <><strong>{label(item.key)}</strong> {changeDescription(item.base)} → {changeDescription(item.mine)}</>;
 }
 
-export function CloudDraftPanel({ cloud, legacy }: { cloud: Cloud; legacy: Draft }) {
+export function CloudDraftPanel({ cloud }: { cloud: Cloud }) {
   const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const [preview, setPreview] = useState(false);
   const [draftFile, setDraftFile] = useState<{ name: string; draft: Draft; invalidated: number }>();
-  const [imported, setImported] = useState(false);
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState<Awaited<ReturnType<Cloud['history']>>>();
   const [showHistory, setShowHistory] = useState(false);
@@ -36,15 +34,6 @@ export function CloudDraftPanel({ cloud, legacy }: { cloud: Cloud; legacy: Draft
     } catch (error) { setMessage(String(error)); }
   }
 
-  const markImported = () => {
-    setImported(true);
-    try { localStorage.setItem('combo-master:card-table-imported:' + cloud.state?.actor, '1'); } catch { /* 仍保留原草稿。 */ }
-  };
-  const alreadyImported = (() => {
-    if (imported) return true;
-    try { return localStorage.getItem('combo-master:card-table-imported:' + cloud.state?.actor) === '1'; } catch { return false; }
-  })();
-  const legacyChanges = localDraftSummary(legacy);
   const fileChanges = draftFile ? localDraftSummary(draftFile.draft) : [];
   const ready = !cloud.pending && !cloud.failure && !restoring;
 
@@ -110,16 +99,6 @@ export function CloudDraftPanel({ cloud, legacy }: { cloud: Cloud; legacy: Draft
         <button onClick={() => setDraftFile(undefined)}>取消</button>
       </div>}
     </div>}
-    {cloud.state && !alreadyImported && legacyChanges.length > 0 && <div>
-      <button disabled={!ready} onClick={() => setPreview(!preview)}>{preview ? '收起舊草稿' : '預覽並匯入舊草稿'}</button>
-      {preview && <>
-        <ul>{legacyChanges.map((item) => <li key={item.key}><Change item={item} /></li>)}</ul>
-        <button disabled={!ready} onClick={() => {
-          if (cloud.importLegacy(legacy)) markImported();
-          setPreview(false);
-        }}>匯入 {legacyChanges.length} 筆改動到共用草稿</button>
-      </>}
-    </div>}
     {cloud.recoverable.length > 0 && <details>
       <summary>找回這個瀏覽器的待同步改動</summary>
       {cloud.recoverable.map(({ key, work }) => <div key={key}>
@@ -140,7 +119,7 @@ export function CloudDraftPanel({ cloud, legacy }: { cloud: Cloud; legacy: Draft
         </label>)}
       </fieldset>)}
       <button disabled={cloud.conflict.conflicts.some(({ key }) => !choices[key])} onClick={() => {
-        if (cloud.resolve(choices)) markImported();
+        cloud.resolve(choices);
         setChoices({});
       }}>確認並同步</button>
     </div>}

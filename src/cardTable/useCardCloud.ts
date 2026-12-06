@@ -7,16 +7,9 @@ import { additionRecord, baselineKey, draftChanges, editorPath, mergeDraft, reba
 const storagePrefix = 'combo-master:card-table-cloud:';
 export const editorLogin = editorPath + '/login';
 export const publicCardTable = 'https://game.tempura.page/combo-master/cardTable/';
-function editorLink(configuredUrl?: string) {
-  if (configuredUrl) {
-    try {
-      const url = new URL(configuredUrl);
-      if (url.protocol === 'https:') return new URL(editorLogin, url.origin).href;
-    } catch { /* 公開卡表仍可使用本機草稿。 */ }
-  }
-  return import.meta.env.DEV ? editorLogin : undefined;
-}
-export const publicEditorLogin = editorLink(import.meta.env.VITE_CARD_EDITOR_URL);
+/** 共編服務的網址。隨遊戲部署的公開卡表在別的網域，「登入共編」要連到這裡。這是公開網址，不是機密 */
+export const editorOrigin = 'https://combo-master-card-editor.combo-master-tcg.workers.dev';
+export const publicEditorLogin = editorOrigin + editorLogin;
 const millisecondsBetweenReads = 4000;
 const saveDelay = 650;
 

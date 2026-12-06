@@ -4,8 +4,8 @@ import { matchesCard, type CardScope } from '../data/cardSearch';
 import { cardTable } from '../data/cardTableData';
 import {
   addedCharacterFields, blankMoveAdditions, cardFields, cardValue, characterFields, classes, emptyDraft, equalValue, exFields,
-  fieldLabels, isFieldValue, keywordFields, kinds, makeDiff, nextCardUid, nextUid, orderLists,
-  orderOf, parseDiff, previewCard, realignDraft, slots, sortByOrder,
+  fieldLabels, isFieldValue, keywordFields, kinds, makeDiff,
+  orderOf, previewCard, slots, sortByOrder,
   type Draft, type Edit, type Field, type OrderList,
 } from '../data/cardTableDraft';
 import { isExCardId } from '../data/exCards';
@@ -22,7 +22,6 @@ import { editorLogin, publicEditorLogin, temporaryUid, useCardCloud } from './us
 import { signOut, useEditorSession } from './useEditorSession';
 import { temporaryNumber } from '../data/cardTableSync';
 
-const key = 'combo-master:card-table-draft';
 /** 唯讀時，所有欄位與操作都停用；欄位元件從這裡讀取，不必一路傳遞 */
 const ReadOnlyContext = createContext(false);
 /** 唯讀時不顯示任何草稿（共用草稿尚未發布，也不該外洩給訪客） */
@@ -34,25 +33,7 @@ const numberFields: Field[] = ['atk', 'def', 'combo', 'expReq', 'duration', 'hp'
 const filterFields: Field[] = ['kind', 'cls', 'traits', 'slot', 'group', 'combo'];
 type SheetField = Field | 'uid';
 type Value = Edit['value'];
-type LocalDraft = { draft: Draft; issued: string[]; invalidated: Edit[] };
-const emptyLocal = (): LocalDraft => ({ draft: emptyDraft(), issued: [], invalidated: [] });
 const shownUid = (uid: string) => Number(uid?.slice(1)) >= temporaryNumber ? '待領號' : uid;
-
-function loadDraft(): LocalDraft {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return emptyLocal();
-    const saved = JSON.parse(raw);
-    const { draft, invalidated } = realignDraft(cardTable, parseDiff(saved.diff));
-    return {
-      draft,
-      issued: Array.isArray(saved.issued) ? saved.issued.filter((uid: unknown) => typeof uid === 'string' && /^[AEBCKX][1-9]\d{0,14}$/.test(uid)) : [],
-      invalidated: [...(Array.isArray(saved.invalidated) ? saved.invalidated : []), ...invalidated],
-    };
-  } catch {
-    return emptyLocal();
-  }
-}
 
 const showValue = (value: Value) => Array.isArray(value) ? value.join('、') || '空白' : value === null || value === '' ? '空白' : String(value);
 const inputValue = (value: Value) => Array.isArray(value) ? value.join('、') : String(value ?? '');
@@ -246,11 +227,10 @@ function CardField({ field, value, original, reset, onChange, prefix, compact = 
 export function CardTablePage() {
   const session = useEditorSession();
   // 能不能編輯完全由伺服器回報的登入狀態決定。確認中、未登入、沒有編輯權都是唯讀
-  const editingCloud = session.canEdit;
-  const readOnly = session.status === 'loading' || (session.status === 'ready' && !session.canEdit);
+  const editable = session.canEdit;
+  const readOnly = !editable;
   const loginLink = session.status === 'ready' ? editorLogin : publicEditorLogin;
-  const cloud = useCardCloud(editingCloud);
-  const [local, setLocal] = useState(loadDraft);
+  const cloud = useCardCloud(editable);
   const [tab, setTab] = useState<(typeof tabs)[number]>('卡片');
   const [composing, setComposing] = useState(false);
   const [selection, setSelection] = useState<string>();
@@ -268,10 +248,8 @@ export function CardTablePage() {
   const [exView, setExView] = useState(false);
   const [message, setMessage] = useState('');
   const [cloudMessage, setCloudMessage] = useState('');
-  const [storageFailed, setStorageFailed] = useState(false);
   const [exportTried, setExportTried] = useState(false);
-  const draft = readOnly ? noDraft : editingCloud ? cloud.draft : local.draft;
-  const invalidated = editingCloud || readOnly ? [] : local.invalidated;
+  const draft = editable ? cloud.draft : noDraft;
   useEffect(() => {
     setSelection((previous) => {
       if (!previous?.startsWith('draft:')) return previous;
@@ -280,26 +258,8 @@ export function CardTablePage() {
     });
   }, [cloud.assigned]);
 
-  useEffect(() => {
-    // 唯讀時畫面上是空草稿，不能拿它覆蓋瀏覽器裡原有的本機草稿
-    if (editingCloud || readOnly) return;
-    try {
-      localStorage.setItem(key, JSON.stringify({ diff: makeDiff(cardTable, draft, APP_VERSION), issued: local.issued, invalidated }));
-      setStorageFailed(false);
-    } catch {
-      setStorageFailed(true);
-    }
-  }, [editingCloud, readOnly, local]);
-
-  const updateDraft = (next: Draft) => {
-    if (editingCloud) cloud.update(next);
-    else setLocal({ ...local, draft: next });
-  };
-  const addToDraft = (addition: Draft['additions'][number]) => {
-    const next = { ...draft, additions: [...draft.additions, addition] };
-    if (editingCloud) cloud.update(next);
-    else setLocal({ ...local, issued: [...local.issued, addition.uid], draft: next });
-  };
+  const updateDraft = (next: Draft) => cloud.update(next);
+  const addToDraft = (addition: Draft['additions'][number]) => cloud.update({ ...draft, additions: [...draft.additions, addition] });
   const draftOrder = (list: OrderList) => draft.edits.find(({ uid }) => uid === list)?.value as string[] | undefined;
   function changeField(uid: string, field: Field, base: Value, value: Value) {
     const edits = draft.edits.filter((edit) => edit.uid !== uid || edit.field !== field);
@@ -360,7 +320,7 @@ export function CardTablePage() {
         setMessage('請輸入有效且未使用的角色名稱。');
         return;
       }
-      const uid = editingCloud ? temporaryUid('C') : nextUid(cardTable, 'C', local.issued);
+      const uid = temporaryUid('C');
       const character: CharacterData = { id, name: id, cls: '共用', hp: 0, expReq: 0, text: '', awakenText: '', pending: true };
       addToDraft({ uid, character });
       setName('');
@@ -377,8 +337,7 @@ export function CardTablePage() {
       setMessage(isKeyword ? '請輸入有效且未使用的關鍵字名稱。' : isEx ? '請輸入未使用且以 Ex- 開頭的卡名。' : '請輸入有效且未使用的卡名。');
       return;
     }
-    const uid = editingCloud ? temporaryUid(prefix || { move: 'A', equip: 'E', buff: 'B' }[kind])
-      : prefix ? nextUid(cardTable, prefix, local.issued) : nextCardUid(cardTable, kind, local.issued);
+    const uid = temporaryUid(prefix || { move: 'A', equip: 'E', buff: 'B' }[kind]);
     const recordKind = isEx ? exKind : kind;
     const card: CardData = { id, name: id, kind: recordKind, cls: isEx ? '共用' : newCardClass, traits: [], atk: 0, def: 0, combo: recordKind === 'move' ? 1 : 0, expReq: 0, text: '' };
     if (recordKind === 'equip') card.slot = '武器';
@@ -410,7 +369,7 @@ export function CardTablePage() {
     });
     else updateDraft({
       ...draft,
-      edits: editingCloud ? draft.edits.filter((edit) => edit.uid !== uid) : draft.edits,
+      edits: draft.edits.filter((edit) => edit.uid !== uid),
       deletions: [...draft.deletions, { uid, id }],
     });
     setSelection(undefined);
@@ -424,11 +383,9 @@ export function CardTablePage() {
       return;
     }
     setExportTried(false);
-    let contents: unknown = diff;
-    if (editingCloud) {
-      try { contents = await cloud.command('/export'); setCloudMessage(''); }
-      catch (error) { setCloudMessage(error instanceof Error ? error.message : String(error)); return; }
-    }
+    let contents: unknown;
+    try { contents = await cloud.command('/export'); setCloudMessage(''); }
+    catch (error) { setCloudMessage(error instanceof Error ? error.message : String(error)); return; }
     const url = URL.createObjectURL(new Blob([JSON.stringify(contents, null, 2) + '\n'], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -548,9 +505,8 @@ export function CardTablePage() {
             <button type="button" onClick={async () => { if (!await signOut()) window.alert('登出失敗，請稍後再試。'); }}>登出</button>
           </>}
           {session.status !== 'loading' && !session.login && loginLink && <a href={loginLink}>登入共編</a>}
-          {!readOnly && <button disabled={!hasDraft || (editingCloud && cloud.pending)} onClick={() => void exportDraft()}>匯出差異檔</button>}
-          {hasDraft && !editingCloud && !readOnly && <button onClick={() => setLocal({ ...local, draft: emptyDraft(), invalidated: [] })}>清除全部草稿</button>}
-          {editingCloud && cloud.state?.maintainer && (hasDraft || !!cloud.state.review.length) &&
+          {editable && <button disabled={!hasDraft || cloud.pending} onClick={() => void exportDraft()}>匯出差異檔</button>}
+          {editable && cloud.state?.maintainer && (hasDraft || !!cloud.state.review.length) &&
             <button disabled={cloud.pending} onClick={async () => {
               if (!window.confirm('要清空所有編輯者共用的草稿嗎？')) return;
               try { await cloud.command('/clear'); setCloudMessage(''); }
@@ -558,13 +514,12 @@ export function CardTablePage() {
             }}>清空共用草稿</button>}
         </div>
       </header>
-      {session.status === 'ready' && !session.canEdit && <p className="ct-notice" role="status">
+      {session.status !== 'loading' && !session.canEdit && <p className="ct-notice" role="status">
         {session.lostEdit ? '編輯權已失效或登入已過期，目前只能瀏覽。尚未同步的改動仍保留在這個瀏覽器，重新登入取得編輯權後，可從「找回這個瀏覽器的待同步改動」載入。'
           : session.login ? `${session.login} 不是這個倉庫的共同編輯者，目前只能瀏覽卡表。` : '目前只能瀏覽卡表。登入共編後即可編輯。'}
       </p>}
-      {editingCloud && <CloudDraftPanel cloud={cloud} legacy={makeDiff(cardTable, local.draft, APP_VERSION)} />}
-      {editingCloud && cloudMessage && <p role="alert">{cloudMessage}</p>}
-      {!editingCloud && storageFailed && <p role="alert">瀏覽器無法儲存草稿。關閉頁面前請匯出差異檔。</p>}
+      {editable && <CloudDraftPanel cloud={cloud} />}
+      {editable && cloudMessage && <p role="alert">{cloudMessage}</p>}
       {blankMoves.length > 0 && (
         <section className="ct-notice" role="alert" aria-label="無法匯出">
           <strong>{blankMoves.length} 張新增招式缺少特徵與效果文字，補上其中之一才能匯出差異檔（否則無法與基準白板卡區分）</strong>
@@ -575,14 +530,7 @@ export function CardTablePage() {
           ))}</ul>
         </section>
       )}
-      {invalidated.length > 0 && (
-        <section className="ct-notice" aria-label="草稿作廢">
-          <strong>{invalidated.length} 項本地修改已因基準更新而作廢</strong>
-          <button onClick={() => setLocal({ ...local, invalidated: [] })}>關閉</button>
-          <ul>{invalidated.map((edit, index) => <li key={index}>{edit.field === 'order' ? orderLists[edit.uid as OrderList] : edit.uid} {fieldLabels[edit.field]} {showValue(edit.base)} → {showValue(edit.value)}</li>)}</ul>
-        </section>
-      )}
-      {(!editingCloud || cloud.state) && <><nav className="ct-tabs" aria-label="卡表分頁">
+      {(!editable || cloud.state) && <><nav className="ct-tabs" aria-label="卡表分頁">
         {tabs.map((item) => <button key={item} aria-pressed={!composing && tab === item}
           onClick={() => { setComposing(false); setTab(item); setSelection(undefined); setName(''); setMessage(''); }}>{item}</button>)}
         <button type="button" aria-pressed={composing} onClick={() => setComposing(true)}>卡面合成</button>
