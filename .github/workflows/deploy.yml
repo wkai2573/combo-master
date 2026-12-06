@@ -35,8 +35,6 @@ jobs:
 
       - name: Build
         run: bun run build
-        env:
-          VITE_CARD_EDITOR_URL: ${{ vars.CARD_EDITOR_URL }}
 
       # 戰績伺服器先上線並通過唯讀檢查，才發布遊戲（見 docs/adr/0005-global-cloud-records.md）
       - name: Deploy records server
