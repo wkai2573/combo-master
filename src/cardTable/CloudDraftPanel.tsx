@@ -87,7 +87,7 @@ export function CloudDraftPanel({ cloud, legacy }: { cloud: Cloud; legacy: Draft
       {cloud.state && <span className="muted">第 {cloud.state.revision} 版</span>}
       {cloud.state && <button onClick={() => showHistory ? setShowHistory(false) : void historyPage()}>{showHistory ? '收起修改紀錄' : '修改紀錄'}</button>}
       <a href={editorLogin}>重新登入</a>
-      <a href={import.meta.env.DEV ? '?' : publicCardTable}>返回公開卡表</a>
+      {!import.meta.env.DEV && <a href={publicCardTable}>返回公開卡表</a>}
     </div>
     {cloud.failure && <p role="alert">{cloud.failure} {cloud.versionChanged && <button onClick={() => location.reload()}>重新載入</button>}</p>}
     {cloud.diskFailed && <p role="alert">瀏覽器無法保留未同步改動。連線恢復前請保持此頁開啟。</p>}
