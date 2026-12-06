@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ALL_CARDS, ALL_CHARACTERS } from '../data/cards';
 import { matchesCard, type CardScope } from '../data/cardSearch';
 import { cardTable } from '../data/cardTableData';
@@ -18,10 +18,15 @@ import { SortableList } from '../ui/components/SortableList';
 import { APP_VERSION } from '../version';
 import { CardComposer } from './CardComposer';
 import { CloudDraftPanel } from './CloudDraftPanel';
-import { publicEditorLogin, temporaryUid, useCardCloud } from './useCardCloud';
+import { editorLogin, publicEditorLogin, temporaryUid, useCardCloud } from './useCardCloud';
+import { signOut, useEditorSession } from './useEditorSession';
 import { temporaryNumber } from '../data/cardTableSync';
 
 const key = 'combo-master:card-table-draft';
+/** 唯讀時，所有欄位與操作都停用；欄位元件從這裡讀取，不必一路傳遞 */
+const ReadOnlyContext = createContext(false);
+/** 唯讀時不顯示任何草稿（共用草稿尚未發布，也不該外洩給訪客） */
+const noDraft = emptyDraft();
 const tabs = ['卡片', '角色', '關鍵字', 'Ex 卡'] as const;
 const uidById = new Map(Object.entries(cardTable.uids).map(([uid, id]) => [uid[0] + ':' + id, uid]));
 const cardUids = new Map(Object.entries(cardTable.uids).filter(([uid]) => /^[AEBX]/.test(uid)).map(([uid, id]) => [id, uid]));
@@ -145,7 +150,8 @@ function FilteredRows<Row extends { uid: string }>({ label, prefix, fields, rows
   );
 }
 
-function FieldTable<Row>({ label, prefix, fields, rows, children }: FieldRows<Row> & {
+function FieldTable<Row>({ label, prefix, fields, rows, actions = true, children }: FieldRows<Row> & {
+  actions?: boolean;
   children: (row: Row, index: number) => ReactNode;
 }) {
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -182,11 +188,11 @@ function FieldTable<Row>({ label, prefix, fields, rows, children }: FieldRows<Ro
           <thead><tr>
             <th scope="col">編號</th>
             {fields.map((field) => <th scope="col" key={field} data-field={field}>{fieldLabel(field, prefix)}</th>)}
-            <th scope="col">操作</th>
+            {actions && <th scope="col">操作</th>}
           </tr></thead>
           <tbody>
             {rows.map(children)}
-            {rows.length === 0 && <tr><td colSpan={fields.length + 2}>找不到符合條件的資料。</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={fields.length + (actions ? 2 : 1)}>找不到符合條件的資料。</td></tr>}
           </tbody>
         </table>
       </div>
@@ -198,6 +204,7 @@ function CardField({ field, value, original, reset, onChange, prefix, compact = 
   field: Field; value: Value; original?: Value; reset?: () => void; onChange: (value: Value) => void; prefix: string;
   compact?: boolean;
 }) {
+  const readOnly = useContext(ReadOnlyContext);
   const [input, setInput] = useState<string>();
   const options = field === 'kind' ? Object.entries(kinds)
     : field === 'cls' ? classes.map((cls) => [cls, cls])
@@ -207,17 +214,18 @@ function CardField({ field, value, original, reset, onChange, prefix, compact = 
       <label className={original === undefined ? undefined : 'ct-edited'}>
         <span className={compact ? 'ct-cell-label' : undefined}>{fieldLabel(field, prefix)}</span>
         {options ? (
-          <select value={String(value ?? '')} onChange={(e) => onChange(e.target.value || null)}>
+          <select value={String(value ?? '')} disabled={readOnly} onChange={(e) => onChange(e.target.value || null)}>
             {options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         ) : field === 'text' || field === 'desc' || field === 'awakenText' ? (
-          <textarea maxLength={10000} rows={compact ? 1 : 4} value={String(value)} onChange={(e) => onChange(e.target.value)} />
+          <textarea maxLength={10000} rows={compact ? 1 : 4} value={String(value)} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} />
         ) : (
           <input
             type={numberFields.includes(field) ? 'number' : 'text'}
             min={field === 'combo' ? 1 : 0}
             max={field === 'combo' ? 9 : 99}
             value={input ?? inputValue(value)}
+            readOnly={readOnly}
             onChange={(e) => {
               setInput(e.target.value);
               const raw = e.target.value.trim();
@@ -230,13 +238,17 @@ function CardField({ field, value, original, reset, onChange, prefix, compact = 
           />
         )}
       </label>
-      {original !== undefined && <div className="ct-original">原值 {showValue(original)} <button type="button" onClick={reset}>清除此欄</button></div>}
+      {original !== undefined && !readOnly && <div className="ct-original">原值 {showValue(original)} <button type="button" onClick={reset}>清除此欄</button></div>}
     </div>
   );
 }
 
 export function CardTablePage() {
-  const editingCloud = new URLSearchParams(window.location.search).get('editor') === '1';
+  const session = useEditorSession();
+  // 能不能編輯完全由伺服器回報的登入狀態決定。確認中、未登入、沒有編輯權都是唯讀
+  const editingCloud = session.canEdit;
+  const readOnly = session.status === 'loading' || (session.status === 'ready' && !session.canEdit);
+  const loginLink = session.status === 'ready' ? editorLogin : publicEditorLogin;
   const cloud = useCardCloud(editingCloud);
   const [local, setLocal] = useState(loadDraft);
   const [tab, setTab] = useState<(typeof tabs)[number]>('卡片');
@@ -258,8 +270,8 @@ export function CardTablePage() {
   const [cloudMessage, setCloudMessage] = useState('');
   const [storageFailed, setStorageFailed] = useState(false);
   const [exportTried, setExportTried] = useState(false);
-  const draft = editingCloud ? cloud.draft : local.draft;
-  const invalidated = editingCloud ? [] : local.invalidated;
+  const draft = readOnly ? noDraft : editingCloud ? cloud.draft : local.draft;
+  const invalidated = editingCloud || readOnly ? [] : local.invalidated;
   useEffect(() => {
     setSelection((previous) => {
       if (!previous?.startsWith('draft:')) return previous;
@@ -269,14 +281,15 @@ export function CardTablePage() {
   }, [cloud.assigned]);
 
   useEffect(() => {
-    if (editingCloud) return;
+    // 唯讀時畫面上是空草稿，不能拿它覆蓋瀏覽器裡原有的本機草稿
+    if (editingCloud || readOnly) return;
     try {
       localStorage.setItem(key, JSON.stringify({ diff: makeDiff(cardTable, draft, APP_VERSION), issued: local.issued, invalidated }));
       setStorageFailed(false);
     } catch {
       setStorageFailed(true);
     }
-  }, [editingCloud, local]);
+  }, [editingCloud, readOnly, local]);
 
   const updateDraft = (next: Draft) => {
     if (editingCloud) cloud.update(next);
@@ -524,14 +537,19 @@ export function CardTablePage() {
   const pendingDeletions = draft.deletions.filter(({ uid }) => tabPrefixes[tab].includes(uid[0]));
   const composerCards = composing ? [...cards, ...cardEntries(!isEx)].filter(({ uid }) => uid && !deleted.has(uid)) : [];
   return (
+    <ReadOnlyContext.Provider value={readOnly}>
     <main className="ct">
       <header className="ct-header">
         <h1>連擊大師卡表</h1>
         <span className="muted">基準 v{APP_VERSION}</span>
         <div className="ct-actions">
-          {!editingCloud && publicEditorLogin && <a href={publicEditorLogin}>登入共編</a>}
-          <button disabled={!hasDraft || (editingCloud && cloud.pending)} onClick={() => void exportDraft()}>匯出差異檔</button>
-          {hasDraft && !editingCloud && <button onClick={() => setLocal({ ...local, draft: emptyDraft(), invalidated: [] })}>清除全部草稿</button>}
+          {session.status === 'ready' && session.login && <>
+            <span role="status">{session.login}{session.maintainer ? '（維護者）' : session.canEdit ? '' : '（唯讀）'}</span>
+            <button type="button" onClick={async () => { if (!await signOut()) window.alert('登出失敗，請稍後再試。'); }}>登出</button>
+          </>}
+          {session.status !== 'loading' && !session.login && loginLink && <a href={loginLink}>登入共編</a>}
+          {!readOnly && <button disabled={!hasDraft || (editingCloud && cloud.pending)} onClick={() => void exportDraft()}>匯出差異檔</button>}
+          {hasDraft && !editingCloud && !readOnly && <button onClick={() => setLocal({ ...local, draft: emptyDraft(), invalidated: [] })}>清除全部草稿</button>}
           {editingCloud && cloud.state?.maintainer && (hasDraft || !!cloud.state.review.length) &&
             <button disabled={cloud.pending} onClick={async () => {
               if (!window.confirm('要清空所有編輯者共用的草稿嗎？')) return;
@@ -540,6 +558,10 @@ export function CardTablePage() {
             }}>清空共用草稿</button>}
         </div>
       </header>
+      {session.status === 'ready' && !session.canEdit && <p className="ct-notice" role="status">
+        {session.lostEdit ? '編輯權已失效或登入已過期，目前只能瀏覽。尚未同步的改動仍保留在這個瀏覽器，重新登入取得編輯權後，可從「找回這個瀏覽器的待同步改動」載入。'
+          : session.login ? `${session.login} 不是這個倉庫的共同編輯者，目前只能瀏覽卡表。` : '目前只能瀏覽卡表。登入共編後即可編輯。'}
+      </p>}
       {editingCloud && <CloudDraftPanel cloud={cloud} legacy={makeDiff(cardTable, local.draft, APP_VERSION)} />}
       {editingCloud && cloudMessage && <p role="alert">{cloudMessage}</p>}
       {!editingCloud && storageFailed && <p role="alert">瀏覽器無法儲存草稿。關閉頁面前請匯出差異檔。</p>}
@@ -569,7 +591,7 @@ export function CardTablePage() {
         const entry = composerCards.find((entry) => entry.uid === uid);
         return entry && renderCardField(entry, field);
       }} /> : <>
-      <form className="ct-new" onSubmit={addRecord}>
+      {!readOnly && <form className="ct-new" onSubmit={addRecord}>
         <label>{isCharacter ? '新角色名稱' : tab === '關鍵字' ? '新關鍵字名稱' : '新卡名稱'} <input required maxLength={100} placeholder={isEx ? 'Ex-' : undefined} value={name} onChange={(e) => setName(e.target.value)} /></label>
         {(tab === '卡片' || isEx) && <label>類型 <select value={isEx ? exKind : kind} onChange={(e) => isEx
           ? setExKind(e.target.value as CardKind) : setKind(e.target.value as CardKind)}>
@@ -581,7 +603,7 @@ export function CardTablePage() {
         </select></label>}
         <button>新增{tab}</button>
         {message && <span role="alert">{message}</span>}
-      </form>
+      </form>}
       {pendingDeletions.length > 0 && (
         <ul className="ct-deletions">{pendingDeletions.map(({ uid, id }) => (
           <li key={uid}>待刪除 {uid} {id} <button onClick={() => updateDraft({ ...draft, deletions: draft.deletions.filter((d) => d.uid !== uid) })}>撤銷刪除</button></li>
@@ -656,24 +678,24 @@ export function CardTablePage() {
           rows={matchingCards} getValue={(entry, field) => cardFieldVisible(entry, field)
             ? recordValue(entry.uid, entry.card, field, entry.added) : null}>
           {(rows, { filtered, sorted }) => (isEx ? exView : cardTextView) ? (
-            <FieldTable label={`${tab}表格`} prefix={cardPrefix} fields={sheetCardFields} rows={rows}>
+            <FieldTable label={`${tab}表格`} prefix={cardPrefix} fields={sheetCardFields} rows={rows} actions={!readOnly}>
               {(entry, index) => (
                 <tr key={entryKey(entry)} className={entry.added || selection === entryKey(entry) ? 'ct-sheet-marked' : undefined}>
                   <th scope="row">{shownUid(entry.uid)}{entry.added && <small>草稿</small>}</th>
                   {sheetCardFields.map((field) => <td key={field}>
                     {cardFieldVisible(entry, field) ? renderCardField(entry, field, true) : '—'}
                   </td>)}
-                  <td className="ct-row-actions">
+                  {!readOnly && <td className="ct-row-actions">
                     {rowOrderControls(cardList, rows, index, entry.uid, sortableCardIds, sorted, ({ base }) => base.id)}
                     <button type="button" aria-label={`刪除 ${entry.uid}`}
                       onClick={() => deleteRow(entry.uid, entry.base.id, entry.added, cardList)}>刪除</button>
-                  </td>
+                  </td>}
                 </tr>
               )}
             </FieldTable>
           ) : <div className={selected ? 'ct-layout ct-with-detail' : 'ct-layout'}>
             <div>
-              {rows.length === 0 ? <p>找不到符合條件的卡片。</p> : filtering || filtered || sorted
+              {rows.length === 0 ? <p>找不到符合條件的卡片。</p> : filtering || filtered || sorted || readOnly
                 ? <div className="ct-grid">{rows.map(renderCard)}</div>
                 : <SortableList className="ct-grid ct-sortable" items={rows} getKey={(entry) => entry.base.id} renderItem={renderCard}
                   onReorder={(order) => changeField(cardList, 'order', orderOf(cardTable, cardList), order)} />}
@@ -682,7 +704,7 @@ export function CardTablePage() {
               <section className="ct-detail" aria-label={`${selected.uid} 詳細資料`} key={entryKey(selected)}>
                 <div className="ct-detail-actions">
                   <strong>{selected.uid}</strong>
-                  <button onClick={() => deleteRow(selected.uid, selected.base.id, selected.added, cardList)}>刪除卡片</button>
+                  {!readOnly && <button onClick={() => deleteRow(selected.uid, selected.base.id, selected.added, cardList)}>刪除卡片</button>}
                   <button onClick={() => setSelection(undefined)}>關閉詳細資料</button>
                 </div>
                 <InspectPanel id={selected.card.id} card={selected.card} />
@@ -698,7 +720,7 @@ export function CardTablePage() {
         {orderControls('characters')}
         <FilteredRows label="角色表格" prefix="C" fields={addedCharacterFields}
           rows={characters} getValue={({ uid, character, added }, field) => recordValue(uid, character, field, added)}>
-          {(rows, { sorted }) => <FieldTable label="角色表格" prefix="C" fields={addedCharacterFields} rows={rows}>
+          {(rows, { sorted }) => <FieldTable label="角色表格" prefix="C" fields={addedCharacterFields} rows={rows} actions={!readOnly}>
             {({ uid, character, added }, index) => {
               const recordKey = (added ? 'draft:' : 'base:') + uid;
               const editCharacter = added ? (field: Field, value: Value) => updateDraft({
@@ -715,11 +737,11 @@ export function CardTablePage() {
                   {(['text', 'awakenText'] as const).map((field) => <td key={field} className="ct-sheet-copy">
                     {renderRecordField(uid, character, field, editCharacter, added)}
                   </td>)}
-                  <td className="ct-row-actions">
+                  {!readOnly && <td className="ct-row-actions">
                     {rowOrderControls('characters', rows, index, uid, characterIds, sorted, (row) => row.character.id)}
                     <button type="button" aria-label={`刪除 ${uid}`}
                       onClick={() => deleteRow(uid, character.id, added, 'characters')}>刪除</button>
-                  </td>
+                  </td>}
                 </tr>
               );
             }}
@@ -730,18 +752,18 @@ export function CardTablePage() {
         {orderControls('keywords')}
         <FilteredRows label="關鍵字表格" prefix="K" fields={keywordFields}
           rows={keywords} getValue={({ uid, keyword, added }, field) => recordValue(uid, keyword, field, added)}>
-          {(rows, { sorted }) => <FieldTable label="關鍵字表格" prefix="K" fields={keywordFields} rows={rows}>
+          {(rows, { sorted }) => <FieldTable label="關鍵字表格" prefix="K" fields={keywordFields} rows={rows} actions={!readOnly}>
             {(entry, index) => {
               const { uid, keyword, added } = entry;
               return <tr key={keywordKey(entry)} className={added ? 'ct-sheet-marked' : undefined}>
                 <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}</th>
                 {keywordFields.map((field) => <td key={field}>{renderRecordField(uid, keyword, field,
                   (changedField, value) => editKeyword(uid, keyword, added, changedField, value), added)}</td>)}
-                <td className="ct-row-actions">
+                {!readOnly && <td className="ct-row-actions">
                   {rowOrderControls('keywords', rows, index, uid, keywordNames, sorted, (row) => row.keyword.name)}
                   <button type="button" aria-label={`刪除 ${uid}`}
                     onClick={() => deleteRow(uid, keyword.name, added, 'keywords')}>刪除</button>
-                </td>
+                </td>}
               </tr>;
             }}
           </FieldTable>}
@@ -751,5 +773,6 @@ export function CardTablePage() {
       <KeywordTooltip />
       </>}
     </main>
+    </ReadOnlyContext.Provider>
   );
 }

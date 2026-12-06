@@ -21,9 +21,7 @@ export default {
       renewed.headers.append('set-cookie', setCookie);
       return renewed;
     }
-    if (url.pathname === '/' || (url.pathname === '/cardTable/' && url.searchParams.get('editor') !== '1')) {
-      return new Response(null, { status: 302, headers: { location: editorPath + '/login', 'cache-control': 'no-store' } });
-    }
+    if (url.pathname === '/') return new Response(null, { status: 302, headers: { location: '/cardTable/', 'cache-control': 'no-store' } });
     return env.ASSETS?.fetch(request) ?? new Response('找不到頁面。', { status: 404 });
   },
   async scheduled(_event: unknown, env: Env): Promise<void> {

@@ -114,7 +114,7 @@ describe('GitHub 登入', () => {
   it('登入後取得 90 天的 HttpOnly 工作階段，並可編輯、查看修改紀錄', async () => {
     const { response, session } = await signIn(editor);
     expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('/cardTable/?editor=1');
+    expect(response.headers.get('location')).toBe('/cardTable/');
     const header = response.headers.getSetCookie().find((item) => item.startsWith(sessionName + '='))!;
     expect(header).toMatch(/HttpOnly/i);
     expect(header).toMatch(/Secure/i);
@@ -154,6 +154,55 @@ describe('GitHub 登入', () => {
     expect(response.headers.getSetCookie().find((item) => item.startsWith(sessionName + '='))).toMatch(/Max-Age=0/);
     sessions.signedOut = '';
     expect((await send('/draft', 'signedOut')).status).toBe(403);
+  });
+});
+
+describe('唯讀瀏覽與登入狀態', () => {
+  const me = async (actor: string | null) => (await send('/me', actor)).json();
+
+  it('任何人都能查詢登入狀態：未登入、沒有編輯權、編輯者與維護者各自回報，且不含草稿', async () => {
+    const anonymous = await send('/me', null);
+    expect(anonymous.status).toBe(200);
+    expect(await anonymous.json()).toEqual({ login: null, canEdit: false, maintainer: false });
+    expect(await me('reader')).toEqual({ login: 'reader', canEdit: false, maintainer: false });
+    expect(await me(editor)).toEqual({ login: editor, canEdit: true, maintainer: false });
+    expect(await me(maintainer)).toEqual({ login: maintainer, canEdit: true, maintainer: true });
+  });
+
+  it('工作階段被竄改或過期時回報未登入，而不是錯誤', async () => {
+    sessions.forged = sessions[editor].slice(0, -2) + 'AA';
+    expect(await me('forged')).toMatchObject({ login: null, canEdit: false });
+  });
+
+  it('被移出共同編輯者的人仍能查詢狀態與瀏覽，只是不能編輯', async () => {
+    accounts[editor].push = false;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 7 * 60 * 60 * 1000);
+    expect(await me(editor)).toEqual({ login: editor, canEdit: false, maintainer: false });
+    expect((await send('/draft')).status).toBe(403);
+  });
+
+  it('未登入者與非編輯者都讀不到共用草稿與修改紀錄', async () => {
+    const state = await get();
+    await save(state, withEdits(editAtk));
+    for (const actor of [null, 'reader']) {
+      for (const path of ['/draft', '/history']) {
+        const response = await send(path, actor);
+        expect(response.status).toBe(403);
+        expect(JSON.stringify(await response.json())).not.toContain('atk');
+      }
+    }
+  });
+
+  it('共編網址的首頁導向卡表頁，卡表頁本身直接提供給任何人', async () => {
+    const assets = { fetch: vi.fn(async () => new Response('卡表頁')) };
+    const open = (path: string) => worker.fetch(new Request(origin + path), { ...env, ASSETS: assets });
+    const home = await open('/');
+    expect(home.status).toBe(302);
+    expect(home.headers.get('location')).toBe('/cardTable/');
+    const page = await open('/cardTable/');
+    expect(page.status).toBe(200);
+    expect(await page.text()).toBe('卡表頁');
   });
 });
 

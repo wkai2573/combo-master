@@ -18,7 +18,7 @@ const stateSeconds = 10 * 60;
 /** 超過這段時間才向 GitHub 重新確認權限；GitHub 連不上時，再多沿用上次結果這麼久，之後降為唯讀 */
 export const recheckAfter = 6 * 60 * 60 * 1000;
 export const staleGrace = 24 * 60 * 60 * 1000;
-const afterLogin = '/cardTable/?editor=1';
+const afterLogin = '/cardTable/';
 
 /** 工作階段內容。token 是使用者本人的 GitHub 憑證，只存在加密的 Cookie 裡，用來之後複查權限 */
 export type Session = { login: string; token: string; canEdit: boolean; checkedAt: number; expires: number };

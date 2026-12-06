@@ -86,9 +86,11 @@ function precedes(a: string, b: string) {
 
 export async function handleCardEditor(request: Request, db: D1Like, identity?: EditorIdentity, devOrigin?: string): Promise<Response> {
   const url = new URL(request.url);
+  const path = url.pathname.slice(editorPath.length);
+  // 任何人都能查自己的登入狀態，頁面靠它決定要顯示唯讀還是可編輯。不含任何草稿內容
+  if (path === '/me' && request.method === 'GET') return out({ login: identity?.login ?? null, canEdit: !!identity?.canEdit, maintainer: !!identity?.maintainer });
   if (!identity) return out({ error: '請先登入卡表共編。' }, 403);
   if (!identity.canEdit) return out({ error: '你不是這個倉庫的共同編輯者，無法編輯卡表。' }, 403);
-  const path = url.pathname.slice(editorPath.length);
   const origin = request.headers.get('origin');
   const sameOrigin = origin === url.origin || (origin === devOrigin && ['localhost', '127.0.0.1'].includes(url.hostname));
   if (request.method !== 'GET' && (request.method !== 'POST' || !sameOrigin
