@@ -11,6 +11,10 @@ binding = "DB"
 database_name = "combo-master-card-editor"
 database_id = "3738582f-76cf-4144-ac61-f6cee84b7ade"
 
+# 維護者的 GitHub 帳號（逗號分隔，不分大小寫）。登入用的機密（GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、CARD_EDITOR_SESSION_KEY）用 wrangler secret put 設定，見 README
+[vars]
+CARD_EDITOR_MAINTAINERS = "wkai2573,Clover7Pie"
+
 [assets]
 directory = "../dist-card-editor"
 binding = "ASSETS"
