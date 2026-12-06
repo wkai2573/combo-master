@@ -12,8 +12,14 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith(editorPath + '/')) {
-      return await handleAuth(request, env)
-        ?? handleCardEditor(request, env.DB, await identify(request, env), env.CARD_EDITOR_DEV_ORIGIN);
+      const auth = await handleAuth(request, env);
+      if (auth) return auth;
+      const { identity, setCookie } = await identify(request, env);
+      const response = await handleCardEditor(request, env.DB, identity, env.CARD_EDITOR_DEV_ORIGIN);
+      if (!setCookie) return response;
+      const renewed = new Response(response.body, response);
+      renewed.headers.append('set-cookie', setCookie);
+      return renewed;
     }
     if (url.pathname === '/' || (url.pathname === '/cardTable/' && url.searchParams.get('editor') !== '1')) {
       return new Response(null, { status: 302, headers: { location: editorPath + '/login', 'cache-control': 'no-store' } });

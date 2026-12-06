@@ -13,18 +13,20 @@ let env: Parameters<typeof worker.fetch>[1];
 let sessions: Record<string, string>;
 
 /** 假的 GitHub：授權碼對應帳號與倉庫寫入權限。顯示名稱保留大小寫，驗證系統要自己轉小寫 */
-const accounts: Record<string, { login: string; push: boolean; outage?: boolean }> = {
+const accounts: Record<string, { login: string; push: boolean; outage?: boolean; hidden?: boolean }> = {
   [editor]: { login: 'Editor-User', push: true },
   [maintainer]: { login: 'Maintainer-User', push: true },
   reader: { login: 'Reader', push: false },
   flaky: { login: 'Flaky', push: true, outage: true },
 };
 const githubCalls: string[] = [];
+const githubState = { down: false, revoked: new Set<string>() };
 
 function fakeGithub() {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     githubCalls.push(url);
+    if (githubState.down && url.startsWith('https://api.github.com/')) throw new TypeError('GitHub 連不上');
     if (url === 'https://github.com/login/oauth/access_token') {
       const form = new URLSearchParams(String(init?.body));
       if (form.get('client_id') !== 'client-id' || form.get('client_secret') !== 'client-secret') return Response.json({ error: 'incorrect_client_credentials' });
@@ -34,9 +36,10 @@ function fakeGithub() {
     }
     const code = new Headers(init?.headers).get('authorization')?.replace('Bearer token-', '') ?? '';
     const account = accounts[code];
-    if (!account) return new Response('{}', { status: 401 });
+    if (!account || githubState.revoked.has(code)) return new Response('{}', { status: 401 });
     if (url === 'https://api.github.com/user') return Response.json({ login: account.login });
     if (url === 'https://api.github.com/repos/wkai2573/combo-master' && account.outage) return new Response('{}', { status: 503 });
+    if (url === 'https://api.github.com/repos/wkai2573/combo-master' && account.hidden) return new Response('{}', { status: 404 });
     if (url === 'https://api.github.com/repos/wkai2573/combo-master')
       return Response.json({ permissions: { admin: false, maintain: false, push: account.push, triage: true, pull: true } });
     return new Response('{}', { status: 404 });
@@ -59,6 +62,9 @@ async function signIn(code: string) {
 
 beforeEach(async () => {
   githubCalls.length = 0;
+  githubState.down = false;
+  githubState.revoked.clear();
+  for (const [code, account] of Object.entries(accounts)) Object.assign(account, { push: code !== 'reader', outage: code === 'flaky', hidden: false });
   fakeGithub();
   env = { DB: sqliteD1(['0003-card-editor.sql']), GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret',
     CARD_EDITOR_SESSION_KEY: 'test-session-key-for-card-editor', CARD_EDITOR_MAINTAINERS: 'Maintainer-User' };
@@ -71,10 +77,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const send = (path: string, actor: string | null = editor, body?: unknown, from = origin) => call(path, {
-  headers: { ...(actor && sessions[actor] ? { cookie: sessions[actor] } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json', origin: from }) },
-  ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
-});
+/** 像瀏覽器一樣：伺服器換發新的工作階段 Cookie 時，之後的請求改用新的 */
+const send = async (path: string, actor: string | null = editor, body?: unknown, from = origin) => {
+  const response = await call(path, {
+    headers: { ...(actor && sessions[actor] ? { cookie: sessions[actor] } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json', origin: from }) },
+    ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+  });
+  const renewed = cookiesOf(response).find((item) => item.startsWith(sessionName + '=') && !item.endsWith('='));
+  if (actor && renewed) sessions[actor] = renewed;
+  return response;
+};
 const get = async (actor = editor): Promise<EditorState> => (await send('/draft', actor)).json();
 const save = (state: EditorState, draft: Draft, actor = editor, operation = crypto.randomUUID()) => send('/draft', actor, {
   operation, actor, baseline: state.baseline, before: state.draft, draft,
@@ -142,6 +154,71 @@ describe('GitHub 登入', () => {
     expect(response.headers.getSetCookie().find((item) => item.startsWith(sessionName + '='))).toMatch(/Max-Age=0/);
     sessions.signedOut = '';
     expect((await send('/draft', 'signedOut')).status).toBe(403);
+  });
+});
+
+describe('權限複查', () => {
+  const hour = 60 * 60 * 1000;
+  const later = (ms: number) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + ms);
+  };
+  const permissionChecks = () => githubCalls.filter((url) => url.endsWith('/repos/wkai2573/combo-master')).length;
+  const canWrite = async () => (await save(await get(), withEdits(editAtk))).status === 200;
+
+  it('6 小時內不重複向 GitHub 查詢，超過後查一次、換發新的工作階段並照常編輯', async () => {
+    githubCalls.length = 0;
+    later(5 * hour + 59 * 60 * 1000);
+    expect((await send('/draft')).status).toBe(200);
+    expect((await send('/draft')).status).toBe(200);
+    expect(permissionChecks()).toBe(0);
+    later(2 * 60 * 1000);
+    expect((await send('/draft')).status).toBe(200);
+    expect(permissionChecks()).toBe(1);
+    later(hour);
+    expect((await send('/draft')).status).toBe(200);
+    expect(permissionChecks()).toBe(1);
+  });
+
+  it('超過 6 小時後，已被移出共同編輯者的人無法再寫入，且維護者資格一併失效', async () => {
+    expect(await canWrite()).toBe(true);
+    accounts[maintainer].push = false;
+    accounts[editor].push = false;
+    later(6 * hour + 1000);
+    expect((await send('/draft', maintainer)).status).toBe(403);
+    expect((await save(await get(maintainer), withEdits(editDef), maintainer)).status).toBe(403);
+    expect((await send('/clear', maintainer, {})).status).toBe(403);
+    expect((await send('/draft')).status).toBe(403);
+  });
+
+  it('權杖被撤銷時同樣降級', async () => {
+    githubState.revoked.add(editor);
+    later(7 * hour);
+    expect((await send('/draft')).status).toBe(403);
+  });
+
+  it('GitHub 連不上時沿用上次結果，最多再撐 24 小時，超過就降級，恢復後自動復原', async () => {
+    githubState.down = true;
+    later(7 * hour);
+    expect(await canWrite()).toBe(true);
+    later(22 * hour);
+    expect((await send('/draft')).status).toBe(200);
+    later(2 * hour);
+    expect((await send('/draft')).status).toBe(403);
+    githubState.down = false;
+    expect(await canWrite()).toBe(true);
+  });
+
+  it('倉庫對這個人回報找不到時視為已失去存取權，立即降級', async () => {
+    accounts[editor].hidden = true;
+    later(7 * hour);
+    expect((await send('/draft')).status).toBe(403);
+  });
+
+  it('GitHub 回報伺服器錯誤時同樣視為暫時連不上，不立刻降級', async () => {
+    accounts[editor].outage = true;
+    later(7 * hour);
+    expect(await canWrite()).toBe(true);
   });
 });
 

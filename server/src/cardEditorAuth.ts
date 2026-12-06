@@ -15,6 +15,9 @@ export const sessionCookie = 'card_editor_session';
 const stateCookie = 'card_editor_state';
 export const sessionSeconds = 90 * 24 * 60 * 60;
 const stateSeconds = 10 * 60;
+/** 超過這段時間才向 GitHub 重新確認權限；GitHub 連不上時，再多沿用上次結果這麼久，之後降為唯讀 */
+export const recheckAfter = 6 * 60 * 60 * 1000;
+export const staleGrace = 24 * 60 * 60 * 1000;
 const afterLogin = '/cardTable/?editor=1';
 
 /** 工作階段內容。token 是使用者本人的 GitHub 憑證，只存在加密的 Cookie 裡，用來之後複查權限 */
@@ -61,13 +64,21 @@ const json = (value: unknown, status = 200, cookies: string[] = []) => {
   return Response.json(value, { status, headers });
 };
 
-const github = (url: string, token: string) => fetch(url, { headers: {
+/** GitHub 卡住不回應時不要拖住整個請求：逾時視同暫時連不上 */
+const githubTimeout = 8000;
+
+const github = (url: string, token: string) => fetch(url, { signal: AbortSignal.timeout(githubTimeout), headers: {
   accept: 'application/vnd.github+json', authorization: 'Bearer ' + token, 'user-agent': 'combo-master-card-editor', 'x-github-api-version': '2022-11-28',
 } });
+
+/** GitHub 明確拒絕了這個憑證（例如使用者撤銷授權）。和暫時連不上不同，要立刻降級 */
+export class GithubRejected extends Error {}
 
 /** 以使用者本人的憑證查他們對本倉庫的權限；push 以上才算共同編輯者。查不到權限欄位時視為沒有權限 */
 export async function repositoryAccess(token: string): Promise<{ login: string; canEdit: boolean }> {
   const [user, repo] = await Promise.all([github('https://api.github.com/user', token), github('https://api.github.com/repos/' + repository, token)]);
+  // 憑證失效，或倉庫對這個人回報找不到（失去存取權）：明確的拒絕，不是暫時連不上
+  if (user.status === 401 || repo.status === 401 || repo.status === 404) throw new GithubRejected('GitHub 拒絕了這個憑證。');
   if (!user.ok) throw new Error('GitHub 拒絕了這次登入。');
   const login = ((await user.json()) as { login?: unknown }).login;
   if (typeof login !== 'string' || !login) throw new Error('GitHub 沒有回傳帳號。');
@@ -112,6 +123,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   try {
     const exchange = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
+      signal: AbortSignal.timeout(githubTimeout),
       headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'combo-master-card-editor' },
       body: new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID!, client_secret: env.GITHUB_CLIENT_SECRET!, code,
         redirect_uri: url.origin + editorPath + '/callback' }).toString(),
@@ -131,12 +143,33 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   }
 }
 
-/** 由工作階段 Cookie 還原身分。沒有登入、被竄改或過期都回傳 undefined */
-export async function identify(request: Request, env: AuthEnv): Promise<EditorIdentity | undefined> {
+/**
+ * 由工作階段 Cookie 還原身分。沒有登入、被竄改或過期都回傳空的結果。
+ * 權限超過 6 小時沒確認就向 GitHub 複查：結果有變時 setCookie 是要換發給瀏覽器的新工作階段。
+ * GitHub 暫時連不上就沿用上次結果，超過寬限期才降為唯讀（不寫回 Cookie，下次請求再試）
+ */
+export async function identify(request: Request, env: AuthEnv): Promise<{ identity?: EditorIdentity; setCookie?: string }> {
   const value = cookieValue(request, sessionCookie);
-  if (!value || !env.CARD_EDITOR_SESSION_KEY) return;
-  const session = await unseal(value, env.CARD_EDITOR_SESSION_KEY);
-  if (!session || session.expires <= Date.now()) return;
+  const secret = env.CARD_EDITOR_SESSION_KEY;
+  if (!value || !secret) return {};
+  const session = await unseal(value, secret);
+  const now = Date.now();
+  if (!session || session.expires <= now) return {};
+
+  let current = session;
+  let renewed: Session | undefined;
+  if (now - session.checkedAt >= recheckAfter) {
+    try {
+      renewed = { ...session, ...await repositoryAccess(session.token), checkedAt: now };
+    } catch (error) {
+      if (error instanceof GithubRejected) renewed = { ...session, canEdit: false, checkedAt: now };
+      else if (now - session.checkedAt >= recheckAfter + staleGrace) current = { ...session, canEdit: false };
+    }
+    if (renewed) current = renewed;
+  }
   const maintainers = env.CARD_EDITOR_MAINTAINERS?.toLowerCase().split(',').map((item) => item.trim()) ?? [];
-  return { login: session.login, canEdit: session.canEdit, maintainer: session.canEdit && maintainers.includes(session.login) };
+  return {
+    identity: { login: current.login, canEdit: current.canEdit, maintainer: current.canEdit && maintainers.includes(current.login) },
+    setCookie: renewed && cookie(sessionCookie, await seal(renewed, secret), Math.ceil((renewed.expires - now) / 1000)),
+  };
 }
