@@ -5,7 +5,8 @@ import { additionRecord, allocateNumbers, baselineKey, draftChanges, draftFrom, 
   rebaseDraft, remapNumbers, same, temporaryNumber, type Choice, type DraftConflict } from '../../src/data/cardTableSync';
 import type { D1Like } from './d1';
 
-export type EditorIdentity = { email: string; maintainer: boolean };
+/** login 是小寫的 GitHub 帳號名；canEdit 表示對倉庫有 push 以上權限 */
+export type EditorIdentity = { login: string; canEdit: boolean; maintainer: boolean };
 type Row = { revision: number; baseline: string; version: string; draft: string; review: string; seq: string };
 type Audit = { revision: number; baseline: string; actor: string; changed_at: number; draft: string; previous: string; numbers: string };
 const retention = 30 * 24 * 60 * 60 * 1000;
@@ -54,7 +55,7 @@ const decodeReview = (value: string): DraftConflict[] => JSON.parse(value);
 
 function view(row: Row, identity: EditorIdentity) {
   return { revision: row.revision, baseline: row.baseline, draft: decodeDraft(row.draft),
-    review: decodeReview(row.review), actor: identity.email, maintainer: identity.maintainer };
+    review: decodeReview(row.review), actor: identity.login, maintainer: identity.maintainer };
 }
 
 async function readBody(request: Request) {
@@ -86,10 +87,8 @@ function precedes(a: string, b: string) {
 export async function handleCardEditor(request: Request, db: D1Like, identity?: EditorIdentity, devOrigin?: string): Promise<Response> {
   const url = new URL(request.url);
   if (!identity) return out({ error: '請先登入卡表共編。' }, 403);
+  if (!identity.canEdit) return out({ error: '你不是這個倉庫的共同編輯者，無法編輯卡表。' }, 403);
   const path = url.pathname.slice(editorPath.length);
-  if (path === '/login' && request.method === 'GET') {
-    return new Response(null, { status: 302, headers: { location: '/cardTable/?editor=1', 'cache-control': 'private, no-store' } });
-  }
   const origin = request.headers.get('origin');
   const sameOrigin = origin === url.origin || (origin === devOrigin && ['localhost', '127.0.0.1'].includes(url.hostname));
   if (request.method !== 'GET' && (request.method !== 'POST' || !sameOrigin
@@ -115,7 +114,7 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
   let body: Record<string, unknown> = {};
   if (request.method === 'POST') {
     try { body = await readBody(request); } catch (error) { return out({ error: String(error) }, 400); }
-    if (body.actor !== identity.email) return out({ error: '登入帳號已變更，請重新載入頁面。', versionChanged: true }, 409);
+    if (body.actor !== identity.login) return out({ error: '登入帳號已變更，請重新載入頁面。', versionChanged: true }, 409);
     if (body.baseline !== baseline) return out({ error: '卡表已更新，請重新載入頁面。', versionChanged: true }, 409);
   }
   for (let retry = 0; retry < 5; retry++) {
@@ -167,7 +166,7 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
     }
     const id = body.operation;
     if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id)) return out({ error: '同步操作編號格式錯誤。' }, 400);
-    const duplicate = await db.prepare('SELECT * FROM card_editor_history WHERE actor = ? AND operation = ?').bind(identity.email, id).first<Audit>();
+    const duplicate = await db.prepare('SELECT * FROM card_editor_history WHERE actor = ? AND operation = ?').bind(identity.login, id).first<Audit>();
     if (duplicate) return out({ state, applied: decodeDraft(duplicate.draft), mapping: JSON.parse(duplicate.numbers) });
     try {
       let candidate = cloud;
@@ -222,7 +221,7 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
       const { draft, mapping, seq: nextSeq } = allocateNumbers(normalize(candidate), seq);
       Object.assign(mapping, reissued);
       const next = { ...row, draft: JSON.stringify(draft), review: JSON.stringify(nextReview), seq: JSON.stringify(nextSeq) };
-      if (await write(row, next, identity.email, id, mapping))
+      if (await write(row, next, identity.login, id, mapping))
         return out({ state: view({ ...next, revision: row.revision + 1 }, identity), applied: draft, mapping });
     } catch (error) {
       return out({ error: error instanceof Error ? error.message : '草稿無法儲存。' }, 400);
