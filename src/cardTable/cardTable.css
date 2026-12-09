@@ -40,10 +40,12 @@
 .ct-author { color: var(--muted, #9aa6a0); }
 .ct-original .ct-author { display: inline; }
 .ct-draft-summary { margin-top: 12px; }
-.ct-draft-summary h2 { font-size: 1rem; margin: 0 0 6px; }
-.ct-draft-summary ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
-.ct-draft-summary li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.ct-draft-summary li button { margin-inline-start: auto; }
+.ct-draft-summary-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.ct-draft-summary h2 { font-size: 1rem; margin: 0; }
+.ct-draft-summary-head button { margin-inline-start: 0; }
+.ct-draft-summary ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, max-content) max-content; justify-content: start; align-items: center; gap: 4px 10px; }
+.ct-draft-summary li { display: contents; }
+.ct-draft-summary li button { margin-inline-start: 0; }
 .ct-cloud fieldset { margin-block: 0.6rem; overflow-wrap: anywhere; }
 .ct-cloud fieldset label { display: block; margin-block: 0.3rem; }
 .ct-cloud details { margin-block: 0.5rem; }

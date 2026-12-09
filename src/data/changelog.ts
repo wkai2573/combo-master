@@ -21,6 +21,14 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.95.1',
+    date: '2026-12-09',
+    items: [
+      { type: 'add', text: '卡表共編的「草稿項目」清單可以收起，標題會顯示項目件數。' },
+      { type: 'fix', text: '卡表共編的「轉跳」按鈕改為緊貼項目文字，並排成整齊的一直行，不會離得太遠而點錯。' },
+    ],
+  },
+  {
     version: '0.95.0',
     date: '2026-12-09',
     items: [

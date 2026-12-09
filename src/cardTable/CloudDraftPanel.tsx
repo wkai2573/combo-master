@@ -25,6 +25,7 @@ export function CloudDraftPanel({ cloud, changes, onJump }: {
   const [draftFile, setDraftFile] = useState<{ name: string; draft: Draft; invalidated: number }>();
   const [message, setMessage] = useState('');
   const [restoring, setRestoring] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(true);
   useEffect(() => { setChoices({}); }, [cloud.conflict]);
 
   const fileChanges = draftFile ? localDraftSummary(draftFile.draft) : [];
@@ -62,13 +63,16 @@ export function CloudDraftPanel({ cloud, changes, onJump }: {
       {!import.meta.env.DEV && <a href={publicCardTable}>返回公開卡表</a>}
     </div>
     {cloud.state && <section className="ct-draft-summary" aria-label="草稿項目摘要">
-      <h2>草稿項目</h2>
-      {changes.length === 0 ? <p>目前沒有修改或新增的項目。</p> : <ul>
+      <div className="ct-draft-summary-head">
+        <h2>草稿項目（{changes.length}）</h2>
+        <button type="button" aria-expanded={summaryOpen} onClick={() => setSummaryOpen(!summaryOpen)}>{summaryOpen ? '收起' : '展開'}</button>
+      </div>
+      {summaryOpen && (changes.length === 0 ? <p>目前沒有修改或新增的項目。</p> : <ul>
         {changes.map((item) => <li key={`${item.action}:${item.uid}`}>
           <span><strong>{displayDraftUid(item.uid)} {item.name}</strong> {item.action === '修改' ? '有做修改' : '新增'}{item.author && <small className="muted"> · {item.author}</small>}</span>
           <button type="button" onClick={() => onJump(item.uid, item.tab)}>轉跳</button>
         </li>)}
-      </ul>}
+      </ul>)}
     </section>}
     {cloud.failure && <p role="alert">{cloud.failure} {cloud.versionChanged && <button onClick={() => location.reload()}>重新載入</button>}</p>}
     {cloud.diskFailed && <p role="alert">瀏覽器無法保留未同步改動。連線恢復前請保持此頁開啟。</p>}
