@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.96.1',
+    date: '2026-12-09',
+    items: [
+      { type: 'change', text: '追擊戰衣的卡面文字改用「追擊卡疊」。餘燼與餘燼之怒的對戰效果實作完成，卡圖完成前仍不開放使用。' },
+    ],
+  },
+  {
     version: '0.96.0',
     date: '2026-12-09',
     items: [

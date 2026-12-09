@@ -262,4 +262,39 @@ const 劍舞 = defineSource({
   ask: { flatAtk: 劍舞加成, flatDef: 劍舞加成 },
 });
 
-export const SWORDSMAN_SOURCES = [家族相片, 凡骨的意志, 復仇之嚎, 熔岩之擊, 戒備打擊, 盾擊, 嘲諷, 洩憤, 威嚇戰吼, 盛怒漩渦, 狂戰, 怒氣收集者, 妖刀, 鋼筋鐵骨, 劍舞, 勇者, 後人];
+// 餘燼（劍士，卡表 A105，內部 id「餘燼之怒」；名稱後來改為「餘燼」，id 不變）：
+// [經] 當我方每回合第 1 次出招時，自傷 2，若如此做，此卡放到特技區。
+// 第 1 次出招含先手、普通、特技出招（flags.played 每回合歸零）；自傷不算受傷，只把牌組上方的卡移入怒氣區。
+// 「若如此做」指至少移了 1 張。放進特技區是效果移動，不算出招：不觸發 [發] 與打出時，也不檢查範圍與破格容量，
+// 但它會占用特技區的破格容量，歸還時照一般特技回到經驗區。
+const 餘燼 = defineSource({
+  id: '餘燼之怒',
+  at: 'exp',
+  on: {
+    onMyPlay: (c) => c.effect(
+      { label: '【餘燼】自傷 2，此卡放到特技區', mandatory: true, when: () => c.g.state.flags.played[c.p] === 1 },
+      () => {
+        const { g, p } = c;
+        const self = c.self!;
+        activate(g, p, self);
+        const count = takeDamage(g, p, 2);
+        log(g, `【餘燼】${pname(g, p)} 自傷 2，將牌組上方 ${count} 張卡移入怒氣區`);
+        if (count > 0 && self.zone === 'exp') {
+          move(g, self, 'stunt', 'top');
+          log(g, `【餘燼】${pname(g, p)} 將此卡放到特技區`);
+        }
+      },
+    ),
+  },
+});
+
+// 餘燼之怒（劍士，卡表 A106，內部 id「餘燼之怒1」）：[頂] +X+X。X＝我方特技區【餘燼】（A105）的張數。
+const 餘燼之怒加成 = ({ g, p, self }: Ctx) =>
+  isMoveStackTop(g, self) ? Z(g, p, 'stunt').filter((card) => card.id === '餘燼之怒').length : 0;
+const 餘燼之怒 = defineSource({
+  id: '餘燼之怒1',
+  at: 'moves',
+  ask: { flatAtk: 餘燼之怒加成, flatDef: 餘燼之怒加成 },
+});
+
+export const SWORDSMAN_SOURCES = [家族相片, 凡骨的意志, 復仇之嚎, 熔岩之擊, 戒備打擊, 盾擊, 嘲諷, 洩憤, 威嚇戰吼, 盛怒漩渦, 狂戰, 怒氣收集者, 妖刀, 鋼筋鐵骨, 劍舞, 餘燼, 餘燼之怒, 勇者, 後人];
