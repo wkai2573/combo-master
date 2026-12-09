@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { cardTable } from '../data/cardTableData';
 import { fieldLabels, orderLists, parseDiff, realignDraft, type Draft, type Field, type OrderList } from '../data/cardTableDraft';
 import type { Choice, DraftConflict } from '../data/cardTableSync';
+import { displayDraftUid, type DraftSummaryItem, type DraftSummaryTab } from './draftSummary';
 import { changeDescription, editorLogin, localDraftSummary, publicCardTable, useCardCloud } from './useCardCloud';
 
 type Cloud = ReturnType<typeof useCardCloud>;
@@ -15,24 +16,16 @@ function Change({ item }: { item: DraftConflict }) {
   return <><strong>{label(item.key)}</strong> {changeDescription(item.base)} → {changeDescription(item.mine)}</>;
 }
 
-export function CloudDraftPanel({ cloud }: { cloud: Cloud }) {
+export function CloudDraftPanel({ cloud, changes, onJump }: {
+  cloud: Cloud;
+  changes: DraftSummaryItem[];
+  onJump: (uid: string, tab: DraftSummaryTab) => void;
+}) {
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [draftFile, setDraftFile] = useState<{ name: string; draft: Draft; invalidated: number }>();
   const [message, setMessage] = useState('');
-  const [history, setHistory] = useState<Awaited<ReturnType<Cloud['history']>>>();
-  const [showHistory, setShowHistory] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const [restore, setRestore] = useState<{ revision: number; target: number; conflicts: DraftConflict[] }>();
-  const [restoreChoices, setRestoreChoices] = useState<Record<string, Choice>>({});
   useEffect(() => { setChoices({}); }, [cloud.conflict]);
-
-  async function historyPage(before?: number) {
-    try {
-      const next = await cloud.history(before);
-      setHistory((previous) => before && previous ? { ...next, entries: [...previous.entries, ...next.entries] } : next);
-      setShowHistory(true);
-    } catch (error) { setMessage(String(error)); }
-  }
 
   const fileChanges = draftFile ? localDraftSummary(draftFile.draft) : [];
   const ready = !cloud.pending && !cloud.failure && !restoring;
@@ -54,16 +47,8 @@ export function CloudDraftPanel({ cloud }: { cloud: Cloud }) {
     try {
       setMessage('');
       setRestoring(true);
-      const result = await cloud.command(path, data);
-      if (path === '/restore' && result.conflicts && result.state) {
-        setRestore({ revision: result.state.revision, target: data.target as number, conflicts: result.conflicts });
-        setRestoreChoices({});
-        return;
-      }
-      setRestore(undefined);
-      if (showHistory) await historyPage();
+      await cloud.command(path, data);
     } catch (error) {
-      setRestore(undefined);
       setMessage(error instanceof Error ? error.message : String(error));
     }
     finally { setRestoring(false); }
@@ -73,11 +58,18 @@ export function CloudDraftPanel({ cloud }: { cloud: Cloud }) {
     <div className="ct-actions">
       <strong>共編草稿</strong>
       <span role="status">{cloud.pending ? '等待同步' : cloud.state && !cloud.failure ? '已同步' : '正在連線'}</span>
-      {cloud.state && <span className="muted">第 {cloud.state.revision} 版</span>}
-      {cloud.state && <button onClick={() => showHistory ? setShowHistory(false) : void historyPage()}>{showHistory ? '收起修改紀錄' : '修改紀錄'}</button>}
       <a href={editorLogin}>重新登入</a>
       {!import.meta.env.DEV && <a href={publicCardTable}>返回公開卡表</a>}
     </div>
+    {cloud.state && <section className="ct-draft-summary" aria-label="草稿項目摘要">
+      <h2>草稿項目</h2>
+      {changes.length === 0 ? <p>目前沒有修改或新增的項目。</p> : <ul>
+        {changes.map((item) => <li key={`${item.action}:${item.uid}`}>
+          <span><strong>{displayDraftUid(item.uid)} {item.name}</strong> {item.action === '修改' ? '有做修改' : '新增'}</span>
+          <button type="button" onClick={() => onJump(item.uid, item.tab)}>轉跳</button>
+        </li>)}
+      </ul>}
+    </section>}
     {cloud.failure && <p role="alert">{cloud.failure} {cloud.versionChanged && <button onClick={() => location.reload()}>重新載入</button>}</p>}
     {cloud.diskFailed && <p role="alert">瀏覽器無法保留未同步改動。連線恢復前請保持此頁開啟。</p>}
     {message && <p role="alert">{message}</p>}
@@ -136,33 +128,5 @@ export function CloudDraftPanel({ cloud }: { cloud: Cloud }) {
           ? cloud.localDecision(item.key, 'cloud') : void command('/review', { key: item.key, choice: 'cloud' })}>標示已處理</button>
       </li>)}</ul>
     </details>)}
-    {showHistory && history && <section aria-label="最近 30 天修改紀錄">
-      <h2>最近 30 天修改紀錄</h2>
-      {history.entries.length === 0 && <p>目前沒有修改紀錄。</p>}
-      {history.entries.map((entry) => <details key={entry.revision}>
-        <summary>第 {entry.revision} 版 · {new Date(entry.time).toLocaleString('zh-TW')} · {entry.actor}</summary>
-        <ul>{entry.changes.map((item) => <li key={item.key}><Change item={item} /></li>)}</ul>
-        {cloud.state?.maintainer && entry.restorable && entry.changes.length > 0 &&
-          <button disabled={!ready} onClick={() => {
-            if (window.confirm('要復原這筆紀錄的改動嗎？')) void command('/restore', { target: entry.revision });
-          }}>復原這筆改動</button>}
-      </details>)}
-      {history.next && <button onClick={() => void historyPage(history.next!)}>較早紀錄</button>}
-      {restore && <div>
-        <h3>復原與後續編輯有衝突</h3>
-        {restore.conflicts.map((item) => <fieldset key={item.key}>
-          <legend>{label(item.key)}</legend>
-          {(['cloud', 'mine'] as const).map((choice) => <label key={choice}>
-            <input type="radio" name={'restore-' + item.key} checked={restoreChoices[item.key] === choice}
-              onChange={() => setRestoreChoices({ ...restoreChoices, [item.key]: choice })} />
-            {choice === 'cloud' ? '目前草稿' : '改回原值'} · {changeDescription(item[choice])}
-          </label>)}
-        </fieldset>)}
-        <button disabled={!ready || restore.conflicts.some(({ key }) => !restoreChoices[key])} onClick={() => void command('/restore', {
-          target: restore.target, revision: restore.revision, choices: restoreChoices,
-        })}>確認復原</button>
-        <button onClick={() => setRestore(undefined)}>取消</button>
-      </div>}
-    </section>}
   </section>;
 }

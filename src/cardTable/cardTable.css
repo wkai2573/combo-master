@@ -8,6 +8,10 @@
 .ct-tabs [aria-pressed="true"], .ct-view [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .ct-view { display: flex; gap: 6px; margin-inline-start: auto; }
 .ct-new, .ct-filters { margin-bottom: 14px; }
+.ct-new-fields { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.ct-new-fields .ct-field { flex: 0 1 auto; min-width: 80px; }
+.ct-new-fields .ct-field:has(textarea) { flex: 1 1 320px; }
+.ct-section-divider { border: 0; border-top: 1px solid var(--accent); margin: 8px 0 14px; }
 .ct input, .ct textarea, .ct select {
   font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
   border-radius: 5px; padding: 6px; min-width: 0;
@@ -33,6 +37,11 @@
 .ct-notice { margin-top: 14px; border-color: var(--accent); }
 .ct-notice button { margin-inline-start: 10px; }
 .ct-cloud .ct-actions { margin-inline-start: 0; }
+.ct-draft-summary { margin-top: 12px; }
+.ct-draft-summary h2 { font-size: 1rem; margin: 0 0 6px; }
+.ct-draft-summary ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.ct-draft-summary li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ct-draft-summary li button { margin-inline-start: auto; }
 .ct-cloud fieldset { margin-block: 0.6rem; overflow-wrap: anywhere; }
 .ct-cloud fieldset label { display: block; margin-block: 0.3rem; }
 .ct-cloud details { margin-block: 0.5rem; }
@@ -78,6 +87,8 @@
 .ct-sheet tbody th { white-space: nowrap; }
 .ct-sheet tbody tr:nth-child(even) { background: #222c27; }
 .ct-sheet tbody tr:focus-within, .ct-sheet tbody tr.ct-sheet-marked { background: #2d3b33; }
+.ct-sheet tbody tr.ct-jump-target { background: #514323; }
+.ct-jump-target { outline: 2px solid var(--accent) !important; outline-offset: 2px; scroll-margin: 20vh; }
 .ct-sheet small { display: block; }
 .ct-sheet .ct-field { margin: 0; }
 .ct-sheet .ct-field label { display: block; position: relative; }

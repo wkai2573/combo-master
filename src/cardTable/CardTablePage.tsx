@@ -18,6 +18,7 @@ import { SortableList } from '../ui/components/SortableList';
 import { APP_VERSION } from '../version';
 import { CardComposer } from './CardComposer';
 import { CloudDraftPanel } from './CloudDraftPanel';
+import { summarizeDraft, type DraftSummaryTab } from './draftSummary';
 import { editorLogin, publicEditorLogin, temporaryUid, useCardCloud } from './useCardCloud';
 import { signOut, useEditorSession } from './useEditorSession';
 import { temporaryNumber } from '../data/cardTableSync';
@@ -34,6 +35,15 @@ const filterFields: Field[] = ['kind', 'cls', 'traits', 'slot', 'group', 'combo'
 type SheetField = Field | 'uid';
 type Value = Edit['value'];
 const shownUid = (uid: string) => Number(uid?.slice(1)) >= temporaryNumber ? '待領號' : uid;
+const defaultCard = (kind: CardKind, cls: (typeof classes)[number]): CardData => {
+  const card: CardData = { id: '', name: '', kind, cls, traits: [], atk: 0, def: 0, combo: kind === 'move' ? 1 : 0, expReq: 0, text: '' };
+  if (kind === 'equip') card.slot = '武器';
+  if (kind === 'buff') card.duration = 0;
+  return card;
+};
+const fieldsForCardKind = (kind: CardKind): readonly Field[] => kind === 'move'
+  ? ['traits', 'atk', 'def', 'combo', 'text']
+  : kind === 'equip' ? ['traits', 'expReq', 'slot', 'text'] : ['traits', 'expReq', 'duration', 'text'];
 
 const showValue = (value: Value) => Array.isArray(value) ? value.join('、') || '空白' : value === null || value === '' ? '空白' : String(value);
 const inputValue = (value: Value) => Array.isArray(value) ? value.join('、') : String(value ?? '');
@@ -45,8 +55,10 @@ function fieldLabel(field: Field, prefix: string) {
 
 type FieldRows<Row> = { label: string; prefix: string; fields: readonly Field[]; rows: Row[] };
 
-function FilteredRows<Row extends { uid: string }>({ label, prefix, fields, rows, getValue, children }: FieldRows<Row> & {
+function FilteredRows<Row extends { uid: string }>({ label, prefix, fields, rows, getValue, clearToken = 0, clearOnMount = false, children }: FieldRows<Row> & {
   getValue: (row: Row, field: Field) => Value;
+  clearToken?: number;
+  clearOnMount?: boolean;
   children: (rows: Row[], state: { filtered: boolean; sorted: boolean }) => ReactNode;
 }) {
   const viewKey = `combo-master:card-table-view:${label}`;
@@ -56,9 +68,14 @@ function FilteredRows<Row extends { uid: string }>({ label, prefix, fields, rows
       return saved ? JSON.parse(saved) as { filters?: Partial<Record<SheetField, string[]>>; sortField?: SheetField | ''; descending?: boolean } : {};
     } catch { return {}; }
   });
-  const [filters, setFilters] = useState<Partial<Record<SheetField, string[]>>>(savedView.filters ?? {});
+  const [filters, setFilters] = useState<Partial<Record<SheetField, string[]>>>(clearOnMount ? {} : savedView.filters ?? {});
   const [sortField, setSortField] = useState<SheetField | ''>(savedView.sortField ?? '');
   const [descending, setDescending] = useState(savedView.descending ?? false);
+  const previousClearToken = useRef(clearToken);
+  useEffect(() => {
+    if (previousClearToken.current !== clearToken) setFilters({});
+    previousClearToken.current = clearToken;
+  }, [clearToken]);
   useEffect(() => {
     const view = { filters, sortField, descending };
     try { localStorage.setItem(viewKey, JSON.stringify(view)); } catch { /* 設定只存在記憶體也可繼續使用 */ }
@@ -239,6 +256,9 @@ export function CardTablePage() {
   const [kind, setKind] = useState<CardKind>('move');
   const [newCardClass, setNewCardClass] = useState<(typeof classes)[number]>('共用');
   const [exKind, setExKind] = useState<CardKind>('move');
+  const [newCard, setNewCard] = useState<CardData>(() => defaultCard('move', '共用'));
+  const [newCharacter, setNewCharacter] = useState<CharacterData>({ id: '', name: '', cls: '共用', hp: 0, expReq: 0, text: '', awakenText: '', pending: true });
+  const [newKeyword, setNewKeyword] = useState<Keyword>({ name: '', group: '名詞', desc: '' });
   const [filterKind, setFilterKind] = useState<'all' | CardKind>('all');
   const [exFilterKind, setExFilterKind] = useState<'all' | CardKind>('all');
   const [combo, setCombo] = useState(0);
@@ -248,8 +268,45 @@ export function CardTablePage() {
   const [exView, setExView] = useState(false);
   const [message, setMessage] = useState('');
   const [cloudMessage, setCloudMessage] = useState('');
+  const [clearFiltersToken, setClearFiltersToken] = useState(0);
+  const [jumpRequest, setJumpRequest] = useState<{ uid: string; tab: DraftSummaryTab; token: number }>();
+  const [jumpHighlight, setJumpHighlight] = useState<string>();
+  const jumpCounter = useRef(0);
   const [exportTried, setExportTried] = useState(false);
   const draft = editable ? cloud.draft : noDraft;
+  const draftSummary = summarizeDraft(cardTable, draft);
+  useEffect(() => {
+    if (!jumpRequest || jumpRequest.tab !== tab) return;
+    let timer = 0;
+    const frame = window.requestAnimationFrame(() => {
+      const target = [...document.querySelectorAll<HTMLElement>('[data-record-uid]')]
+        .find((element) => element.dataset.recordUid === jumpRequest.uid && !element.closest('.ct-cloud'));
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      setJumpHighlight(jumpRequest.uid);
+      timer = window.setTimeout(() => {
+        setJumpHighlight((current) => current === jumpRequest.uid ? undefined : current);
+        setJumpRequest((current) => current?.token === jumpRequest.token ? undefined : current);
+      }, 1800);
+    });
+    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); };
+  }, [jumpRequest, tab, clearFiltersToken]);
+
+  function jumpToRecord(uid: string, destination: DraftSummaryTab) {
+    setComposing(false);
+    setSelection(undefined);
+    setTab(destination);
+    setName('');
+    setMessage('');
+    setFilterKind('all');
+    setExFilterKind('all');
+    setCombo(0);
+    setScope('all');
+    setQuery('');
+    setExFilters({ combo: 0, attack: '', defense: '', expReq: '', slot: '', duration: '', traits: '', query: '' });
+    setClearFiltersToken((current) => current + 1);
+    setJumpRequest({ uid, tab: destination, token: ++jumpCounter.current });
+  }
   useEffect(() => {
     setSelection((previous) => {
       if (!previous?.startsWith('draft:')) return previous;
@@ -321,7 +378,7 @@ export function CardTablePage() {
         return;
       }
       const uid = temporaryUid('C');
-      const character: CharacterData = { id, name: id, cls: '共用', hp: 0, expReq: 0, text: '', awakenText: '', pending: true };
+      const character: CharacterData = { ...newCharacter, id, name: id, pending: true };
       addToDraft({ uid, character });
       setName('');
       setMessage('');
@@ -339,9 +396,8 @@ export function CardTablePage() {
     }
     const uid = temporaryUid(prefix || { move: 'A', equip: 'E', buff: 'B' }[kind]);
     const recordKind = isEx ? exKind : kind;
-    const card: CardData = { id, name: id, kind: recordKind, cls: isEx ? '共用' : newCardClass, traits: [], atk: 0, def: 0, combo: recordKind === 'move' ? 1 : 0, expReq: 0, text: '' };
-    if (recordKind === 'equip') card.slot = '武器';
-    const addition = isKeyword ? { uid, keyword: { name: id, group: '名詞', desc: '' } } : {
+    const card: CardData = { ...newCard, id, name: id, kind: recordKind, cls: isEx ? '共用' : newCardClass };
+    const addition = isKeyword ? { uid, keyword: { ...newKeyword, name: id } } : {
       uid, card,
     };
     addToDraft(addition);
@@ -419,7 +475,8 @@ export function CardTablePage() {
       && (exFilters.traits === '' || card.traits.includes(exFilters.traits));
   }) : sortableCards;
   const renderCard = (entry: (typeof cards)[number]) => (
-    <div key={entryKey(entry)} className={entry.edits.length || entry.added ? 'ct-changed' : undefined}>
+    <div key={entryKey(entry)} data-record-uid={entry.uid}
+      className={`${entry.edits.length || entry.added ? 'ct-changed ' : ''}${jumpHighlight === entry.uid ? 'ct-jump-target' : ''}`}>
       <CardFace id={entry.card.id} card={entry.card} showExStats={isEx} selected={selection === entryKey(entry)} onClick={() => setSelection(entryKey(entry))} />
       <button data-nodrag className="ct-open" onClick={() => setSelection(entryKey(entry))} aria-label={`${shownUid(entry.uid)} ${entry.card.name} 詳細資料`}>{shownUid(entry.uid)}{entry.added ? ' · 新增草稿' : ''}</button>
     </div>
@@ -518,7 +575,7 @@ export function CardTablePage() {
         {session.lostEdit ? '編輯權已失效或登入已過期，目前只能瀏覽。尚未同步的改動仍保留在這個瀏覽器，重新登入取得編輯權後，可從「找回這個瀏覽器的待同步改動」載入。'
           : session.login ? `${session.login} 不是這個倉庫的共同編輯者，目前只能瀏覽卡表。` : '目前只能瀏覽卡表。登入共編後即可編輯。'}
       </p>}
-      {editable && <CloudDraftPanel cloud={cloud} />}
+      {editable && <CloudDraftPanel cloud={cloud} changes={draftSummary} onJump={jumpToRecord} />}
       {editable && cloudMessage && <p role="alert">{cloudMessage}</p>}
       {blankMoves.length > 0 && (
         <section className="ct-notice" role="alert" aria-label="無法匯出">
@@ -542,16 +599,30 @@ export function CardTablePage() {
       {!readOnly && <form className="ct-new" onSubmit={addRecord}>
         <label>{isCharacter ? '新角色名稱' : tab === '關鍵字' ? '新關鍵字名稱' : '新卡名稱'} <input required maxLength={100} placeholder={isEx ? 'Ex-' : undefined} value={name} onChange={(e) => setName(e.target.value)} /></label>
         {(tab === '卡片' || isEx) && <label>類型 <select value={isEx ? exKind : kind} onChange={(e) => isEx
-          ? setExKind(e.target.value as CardKind) : setKind(e.target.value as CardKind)}>
+          ? (setExKind(e.target.value as CardKind), setNewCard(defaultCard(e.target.value as CardKind, '共用')))
+          : (setKind(e.target.value as CardKind), setNewCard(defaultCard(e.target.value as CardKind, newCardClass)))}>
           {Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}
         {tab === '卡片' && <label>職業 <select aria-label="新卡職業" value={newCardClass}
-          onChange={(e) => setNewCardClass(e.target.value as (typeof classes)[number])}>
+          onChange={(e) => { const cls = e.target.value as (typeof classes)[number]; setNewCardClass(cls); setNewCard((card) => ({ ...card, cls })); }}>
           {classes.map((cls) => <option key={cls} value={cls}>{cls}</option>)}
         </select></label>}
         <button>新增{tab}</button>
         {message && <span role="alert">{message}</span>}
+        <div className="ct-new-fields" aria-label="新增項目欄位">
+          {(tab === '卡片' || isEx) && fieldsForCardKind(isEx ? exKind : kind).map((field) =>
+            <CardField key={field} prefix={isEx ? 'X' : { move: 'A', equip: 'E', buff: 'B' }[kind]}
+              field={field} value={(newCard as unknown as Record<Field, Value>)[field]}
+              onChange={(value) => setNewCard((card) => ({ ...card, [field]: value ?? undefined }))} />)}
+          {isCharacter && ([...characterFields, 'text', 'awakenText'] as readonly Field[]).map((field) =>
+            <CardField key={field} prefix="C" field={field} value={(newCharacter as unknown as Record<Field, Value>)[field]}
+              onChange={(value) => setNewCharacter((character) => ({ ...character, [field]: value ?? undefined }))} />)}
+          {tab === '關鍵字' && keywordFields.filter((field) => field !== 'name').map((field) =>
+            <CardField key={field} prefix="K" field={field} value={(newKeyword as unknown as Record<Field, Value>)[field]}
+              onChange={(value) => setNewKeyword((keyword) => ({ ...keyword, [field]: value ?? undefined }))} />)}
+        </div>
       </form>}
+      {!readOnly && <hr className="ct-section-divider" />}
       {pendingDeletions.length > 0 && (
         <ul className="ct-deletions">{pendingDeletions.map(({ uid, id }) => (
           <li key={uid}>待刪除 {uid} {id} <button onClick={() => updateDraft({ ...draft, deletions: draft.deletions.filter((d) => d.uid !== uid) })}>撤銷刪除</button></li>
@@ -622,13 +693,15 @@ export function CardTablePage() {
         </div>
         {orderControls(cardList)}
         {!isEx && orderControls('added')}
-        <FilteredRows key={tab} label={tab} prefix={cardPrefix} fields={sheetCardFields}
+        <FilteredRows key={tab} label={tab} prefix={cardPrefix} fields={sheetCardFields} clearToken={clearFiltersToken}
+          clearOnMount={jumpRequest?.tab === tab}
           rows={matchingCards} getValue={(entry, field) => cardFieldVisible(entry, field)
             ? recordValue(entry.uid, entry.card, field, entry.added) : null}>
           {(rows, { filtered, sorted }) => (isEx ? exView : cardTextView) ? (
             <FieldTable label={`${tab}表格`} prefix={cardPrefix} fields={sheetCardFields} rows={rows} actions={!readOnly}>
               {(entry, index) => (
-                <tr key={entryKey(entry)} className={entry.added || selection === entryKey(entry) ? 'ct-sheet-marked' : undefined}>
+                <tr key={entryKey(entry)} data-record-uid={entry.uid}
+                  className={`${entry.added || selection === entryKey(entry) ? 'ct-sheet-marked ' : ''}${jumpHighlight === entry.uid ? 'ct-jump-target' : ''}`}>
                   <th scope="row">{shownUid(entry.uid)}{entry.added && <small>草稿</small>}</th>
                   {sheetCardFields.map((field) => <td key={field}>
                     {cardFieldVisible(entry, field) ? renderCardField(entry, field, true) : '—'}
@@ -666,7 +739,8 @@ export function CardTablePage() {
       )}
       {isCharacter && <>
         {orderControls('characters')}
-        <FilteredRows label="角色表格" prefix="C" fields={addedCharacterFields}
+        <FilteredRows label="角色表格" prefix="C" fields={addedCharacterFields} clearToken={clearFiltersToken}
+          clearOnMount={jumpRequest?.tab === '角色'}
           rows={characters} getValue={({ uid, character, added }, field) => recordValue(uid, character, field, added)}>
           {(rows, { sorted }) => <FieldTable label="角色表格" prefix="C" fields={addedCharacterFields} rows={rows} actions={!readOnly}>
             {({ uid, character, added }, index) => {
@@ -675,7 +749,8 @@ export function CardTablePage() {
                 ...draft, additions: draft.additions.map((entry) => entry.uid === uid ? { uid, character: { ...character, [field]: value } } : entry),
               }) : undefined;
               return (
-                <tr key={recordKey} className={added ? 'ct-sheet-marked' : undefined}>
+                <tr key={recordKey} data-record-uid={uid}
+                  className={`${added ? 'ct-sheet-marked ' : ''}${jumpHighlight === uid ? 'ct-jump-target' : ''}`}>
                   <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}</th>
                   {characterFields.map((field) => <td key={field}>
                     {renderRecordField(uid, character, field, editCharacter, added)}
@@ -698,12 +773,14 @@ export function CardTablePage() {
       </>}
       {tab === '關鍵字' && <>
         {orderControls('keywords')}
-        <FilteredRows label="關鍵字表格" prefix="K" fields={keywordFields}
+        <FilteredRows label="關鍵字表格" prefix="K" fields={keywordFields} clearToken={clearFiltersToken}
+          clearOnMount={jumpRequest?.tab === '關鍵字'}
           rows={keywords} getValue={({ uid, keyword, added }, field) => recordValue(uid, keyword, field, added)}>
           {(rows, { sorted }) => <FieldTable label="關鍵字表格" prefix="K" fields={keywordFields} rows={rows} actions={!readOnly}>
             {(entry, index) => {
               const { uid, keyword, added } = entry;
-              return <tr key={keywordKey(entry)} className={added ? 'ct-sheet-marked' : undefined}>
+              return <tr key={keywordKey(entry)} data-record-uid={uid}
+                className={`${added ? 'ct-sheet-marked ' : ''}${jumpHighlight === uid ? 'ct-jump-target' : ''}`}>
                 <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}</th>
                 {keywordFields.map((field) => <td key={field}>{renderRecordField(uid, keyword, field,
                   (changedField, value) => editKeyword(uid, keyword, added, changedField, value), added)}</td>)}

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import worker from '../server/src/cardEditorWorker';
 import { cardTable } from '../src/data/cardTableData';
 import { applyDiff, emptyDraft, type Draft, type Edit } from '../src/data/cardTableDraft';
@@ -66,7 +67,7 @@ beforeEach(async () => {
   githubState.revoked.clear();
   for (const [code, account] of Object.entries(accounts)) Object.assign(account, { push: code !== 'reader', outage: code === 'flaky', hidden: false });
   fakeGithub();
-  env = { DB: sqliteD1(['0003-card-editor.sql']), GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret',
+  env = { DB: sqliteD1(['0003-card-editor.sql', '0004-card-editor-remove-history.sql']), GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret',
     CARD_EDITOR_SESSION_KEY: 'test-session-key-for-card-editor', CARD_EDITOR_MAINTAINERS: 'Maintainer-User' };
   sessions = {};
   for (const code of [editor, maintainer, 'reader']) sessions[code] = (await signIn(code)).session ?? '';
@@ -111,7 +112,7 @@ describe('GitHub 登入', () => {
     expect(response.headers.getSetCookie().join(';')).toMatch(/HttpOnly/i);
   });
 
-  it('登入後取得 90 天的 HttpOnly 工作階段，並可編輯、查看修改紀錄', async () => {
+  it('登入後取得 90 天的 HttpOnly 工作階段，並可編輯；修改紀錄端點已移除', async () => {
     const { response, session } = await signIn(editor);
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe('/cardTable/');
@@ -124,7 +125,8 @@ describe('GitHub 登入', () => {
     const state = await get();
     expect(state).toMatchObject({ actor: editor, maintainer: false });
     expect((await save(state, withEdits(editAtk))).status).toBe(200);
-    expect((await (await send('/history')).json()).entries[0]).toMatchObject({ actor: editor });
+    expect((await send('/history')).status).toBe(404);
+    expect((await send('/restore', maintainer, {})).status).toBe(404);
   });
 
   it('回呼的 state 不符或沒有登入前的 state 時拒絕，也不發工作階段', async () => {
@@ -272,6 +274,25 @@ describe('權限複查', () => {
 });
 
 describe('卡表共編 HTTP', () => {
+  it('移除舊快照時保留操作去重資料，並停止提供歷史資料表', async () => {
+    const legacyDb = sqliteD1(['0003-card-editor.sql']);
+    env.DB = legacyDb;
+    const operation = crypto.randomUUID();
+    const draft = withEdits(editAtk);
+    await legacyDb.prepare('INSERT INTO card_editor_history (revision, baseline, actor, changed_at, operation, numbers, previous, draft) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(1, 'old-baseline', 'editor-user', Date.now(), operation, JSON.stringify({ A999: 'A12' }), '{}', '{}').run();
+
+    legacyDb.exec(readFileSync(new URL('../server/migrations/0004-card-editor-remove-history.sql', import.meta.url), 'utf8'));
+
+    expect(await legacyDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'card_editor_history'").first()).toBeNull();
+    expect((await send('/history')).status).toBe(404);
+    const before = await get();
+    const repeated = await (await save(before, draft, editor, operation)).json();
+    expect(repeated.state.revision).toBe(0);
+    expect(repeated.state.draft).toEqual(emptyDraft());
+    expect(repeated.mapping).toEqual({ A999: 'A12' });
+  });
+
   it('未登入、工作階段遭竄改或過期時都被拒絕', async () => {
     expect((await send('/draft', null)).status).toBe(403);
     expect((await send('/draft', null, {})).status).toBe(403);
@@ -297,7 +318,7 @@ describe('卡表共編 HTTP', () => {
     expect(state.maintainer).toBe(false);
     expect(await get(maintainer)).toMatchObject({ actor: maintainer, maintainer: true });
     expect((await apply(state, '/clear', editor)).status).toBe(403);
-    expect((await apply(state, '/restore', editor, { target: 1 })).status).toBe(403);
+    expect((await apply(state, '/restore', editor, { target: 1 })).status).toBe(404);
     expect((await send('/draft', editor, {}, 'https://other.example.test')).status).toBe(403);
     expect((await apply(state, '/draft', editor, { actor: maintainer })).status).toBe(409);
   });
@@ -313,7 +334,7 @@ describe('卡表共編 HTTP', () => {
     expect((await get()).draft.edits).toEqual(expect.arrayContaining([editAtk, editDef]));
   });
 
-  it('刪除與欄位改動衝突，只有維護者可以執行清空和復原', async () => {
+  it('刪除與欄位改動衝突，只有維護者可以清空草稿；修改快照不再提供查詢或復原', async () => {
     const before = await get();
     expect((await save(before, withEdits(editAtk))).status).toBe(200);
     const deletion = { ...emptyDraft(), deletions: [{ uid: 'A12', id: cardTable.uids.A12 }] };
@@ -321,10 +342,8 @@ describe('卡表共編 HTTP', () => {
     const current = await get(maintainer);
     expect((await apply(current, '/clear', maintainer)).status).toBe(200);
     expect((await get()).draft).toEqual(emptyDraft());
-    expect((await apply(await get(maintainer), '/restore', maintainer, { target: 2 })).status).toBe(200);
-    expect((await get()).draft.edits).toEqual([editAtk]);
-    const history = await (await send('/history')).json();
-    expect(history.entries.at(-1)).toMatchObject({ actor: editor, changes: [{ key: 'A12:atk', mine: { value: 3 } }] });
+    expect((await apply(await get(maintainer), '/restore', maintainer, { target: 2 })).status).toBe(404);
+    expect((await send('/history')).status).toBe(404);
   });
 
   it('相同離線操作重送時保留原分配編號，而且兩人新增取得不同編號', async () => {

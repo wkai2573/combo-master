@@ -1,14 +1,14 @@
 import pkg from '../../package.json';
 import { cardTable, readTableCards, readTableCharacters, type UidPrefix } from '../../src/data/cardTableData';
 import { blankMoveAdditions, cardValue, emptyDraft, makeDiff, orderLists, orderOf, type Draft, type Edit, type OrderList } from '../../src/data/cardTableDraft';
-import { additionRecord, allocateNumbers, baselineKey, draftChanges, draftFrom, editorPath, mergeDraft,
+import { additionRecord, allocateNumbers, baselineKey, draftFrom, editorPath, mergeDraft,
   rebaseDraft, remapNumbers, same, temporaryNumber, type Choice, type DraftConflict } from '../../src/data/cardTableSync';
 import type { D1Like } from './d1';
 
 /** login 是小寫的 GitHub 帳號名；canEdit 表示對倉庫有 push 以上權限 */
 export type EditorIdentity = { login: string; canEdit: boolean; maintainer: boolean };
 type Row = { revision: number; baseline: string; version: string; draft: string; review: string; seq: string };
-type Audit = { revision: number; baseline: string; actor: string; changed_at: number; draft: string; previous: string; numbers: string };
+type SavedOperation = { numbers: string };
 const retention = 30 * 24 * 60 * 60 * 1000;
 const maxDraftBytes = 280_000;
 const maxBodyBytes = 650_000;
@@ -95,9 +95,9 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
   const sameOrigin = origin === url.origin || (origin === devOrigin && ['localhost', '127.0.0.1'].includes(url.hostname));
   if (request.method !== 'GET' && (request.method !== 'POST' || !sameOrigin
     || request.headers.get('content-type')?.split(';')[0] !== 'application/json')) return out({ error: '請從卡表頁送出操作。' }, 403);
-  if (!(request.method === 'GET' ? ['/draft', '/history'].includes(path)
-    : ['/draft', '/clear', '/export', '/restore', '/review'].includes(path))) return out({ error: '找不到操作。' }, 404);
-  if (['/clear', '/restore'].includes(path) && !identity.maintainer) return out({ error: '需要維護者權限。' }, 403);
+  if (!(request.method === 'GET' ? ['/draft'].includes(path)
+    : ['/draft', '/clear', '/export', '/review'].includes(path))) return out({ error: '找不到操作。' }, 404);
+  if (path === '/clear' && !identity.maintainer) return out({ error: '需要維護者權限。' }, 403);
 
   const baseline = await baselineKey();
   const now = Date.now();
@@ -106,12 +106,15 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
   if (!await read()) await db.prepare('INSERT OR IGNORE INTO card_editor VALUES (1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(baseline, pkg.version, initialDraft, '[]', JSON.stringify(cardTable.uidSeq), '', now, '', '{}').run();
 
-  const cutoff = now - retention;
   const write = async (previous: Row, next: Row, actor: string, id: string, numbers: Record<string, string>) => {
     if (new TextEncoder().encode(next.draft + next.review).byteLength > maxDraftBytes) throw new Error('草稿超出同步容量。');
     const result = await db.prepare('UPDATE card_editor SET revision = revision + 1, baseline = ?, version = ?, draft = ?, review = ?, seq = ?, actor = ?, changed_at = ?, operation = ?, numbers = ? WHERE id = 1 AND revision = ?')
       .bind(next.baseline, next.version, next.draft, next.review, next.seq, actor, now, id, JSON.stringify(numbers), previous.revision).run();
-    return result.meta.changes > 0;
+    if (!result.meta.changes) return false;
+    await db.prepare('INSERT OR IGNORE INTO card_editor_operations (actor, operation, numbers, changed_at) VALUES (?, ?, ?, ?)')
+      .bind(actor, id, JSON.stringify(numbers), now).run();
+    await db.prepare('DELETE FROM card_editor_operations WHERE changed_at < ?').bind(now - retention).run();
+    return true;
   };
   let body: Record<string, unknown> = {};
   if (request.method === 'POST') {
@@ -147,15 +150,7 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
     }
     const state = view(row, identity);
     if (request.method === 'GET') {
-      if (path === '/draft') return out(state);
-      const before = Number(url.searchParams.get('before') ?? row.revision + 1);
-      if (!Number.isSafeInteger(before) || before < 1) return out({ error: '紀錄編號錯誤。' }, 400);
-      const { results } = await db.prepare('SELECT * FROM card_editor_history WHERE revision < ? AND changed_at >= ? ORDER BY revision DESC LIMIT 21')
-        .bind(before, cutoff).all<Audit>();
-      return out({ next: results.length > 20 ? results[19].revision : null, entries: results.slice(0, 20).map((entry) => ({
-        revision: entry.revision, actor: entry.actor, time: entry.changed_at, restorable: entry.baseline === baseline && entry.actor !== '正式卡表',
-        changes: draftChanges(decodeDraft(entry.previous), decodeDraft(entry.draft)),
-      })) });
+      return out(state);
     }
     if (path === '/export') {
       if (body.revision !== row.revision) return out({ state, error: '有新的草稿改動，請同步後重試。' }, 409);
@@ -168,8 +163,8 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
     }
     const id = body.operation;
     if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id)) return out({ error: '同步操作編號格式錯誤。' }, 400);
-    const duplicate = await db.prepare('SELECT * FROM card_editor_history WHERE actor = ? AND operation = ?').bind(identity.login, id).first<Audit>();
-    if (duplicate) return out({ state, applied: decodeDraft(duplicate.draft), mapping: JSON.parse(duplicate.numbers) });
+    const duplicate = await db.prepare('SELECT numbers FROM card_editor_operations WHERE actor = ? AND operation = ?').bind(identity.login, id).first<SavedOperation>();
+    if (duplicate) return out({ state, applied: cloud, mapping: JSON.parse(duplicate.numbers) });
     try {
       let candidate = cloud;
       let nextReview = review;
@@ -209,15 +204,6 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
             candidate = { ...cloud, edits: [...cloud.edits, edit] };
           } else if (body.choice !== 'cloud') return out({ error: '請在卡表重新編輯這筆變更，或標示已處理。' }, 400);
           nextReview = review.filter(({ key }) => key !== entry.key);
-        } else {
-          const target = await db.prepare('SELECT * FROM card_editor_history WHERE revision = ? AND changed_at >= ? AND baseline = ?')
-            .bind(body.target, cutoff, baseline).first<Audit>();
-          if (!target || target.actor === '正式卡表') return out({ error: '這筆紀錄已無法復原。' }, 404);
-          const choices = body.choices && typeof body.choices === 'object' && !Array.isArray(body.choices)
-            ? Object.fromEntries(Object.entries(body.choices).filter(([, choice]) => choice === 'mine' || choice === 'cloud')) as Record<string, Choice> : {};
-          const merged = mergeDraft(decodeDraft(target.draft), decodeDraft(target.previous), cloud, choices);
-          if (merged.conflicts.length) return out({ state, conflicts: merged.conflicts }, 409);
-          candidate = merged.draft;
         }
       }
       const { draft, mapping, seq: nextSeq } = allocateNumbers(normalize(candidate), seq);

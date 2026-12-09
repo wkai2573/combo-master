@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cardTable } from '../data/cardTableData';
 import { emptyDraft, type Addition, type Draft } from '../data/cardTableDraft';
 import { additionRecord, baselineKey, draftChanges, editorPath, mergeDraft, rebaseDraft,
-  remapNumbers, same, temporaryNumber, type Choice, type DraftConflict, type EditorState, type HistoryEntry } from '../data/cardTableSync';
+  remapNumbers, same, temporaryNumber, type Choice, type DraftConflict, type EditorState } from '../data/cardTableSync';
 
 const storagePrefix = 'combo-master:card-table-cloud:';
 export const editorLogin = editorPath + '/login';
@@ -17,7 +17,6 @@ type Batch = { baseline: string; actor: string; operation: string; before: Draft
 type Work = { baseline: string; before: Draft; draft: Draft; batch?: Batch; review?: DraftConflict[] };
 type Result = { state?: EditorState; conflicts?: DraftConflict[]; error?: string; versionChanged?: boolean;
   applied?: Draft; mapping?: Record<string, string> };
-type HistoryPage = { entries: (HistoryEntry & { restorable: boolean })[]; next: number | null };
 type ConflictSet = { before: Draft; draft: Draft; state: EditorState; conflicts: DraftConflict[]; fromLegacy?: boolean };
 const dirty = (work: Work) => !!work.batch || !!work.review?.length || !same(work.before, work.draft);
 
@@ -304,11 +303,7 @@ export function useCardCloud(enabled: boolean) {
   }
 
   return { state, draft, pending, update, failure, diskFailed, versionChanged, conflict, resolve, recoverable, restoreLocal, assigned,
-    localReview, localDecision, importLegacy, command, history: async (before?: number) => {
-      const { status, value } = await request<HistoryPage>('/history' + (before ? '?before=' + before : ''));
-      if (status !== 200) throw new Error('無法讀取修改紀錄。');
-      return value;
-    } };
+    localReview, localDecision, importLegacy, command };
 }
 
 export const localDraftSummary = (draft: Draft) => draftChanges(emptyDraft(), draft);

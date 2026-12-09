@@ -9,7 +9,6 @@ export type Choice = 'cloud' | 'mine';
 export type DraftConflict = { key: string; base: unknown; cloud: unknown; mine: unknown };
 export type DraftState = { revision: number; baseline: string; draft: Draft; review: DraftConflict[] };
 export type EditorState = DraftState & { actor: string; maintainer: boolean };
-export type HistoryEntry = { revision: number; actor: string; time: number; changes: DraftConflict[] };
 
 export const same = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;

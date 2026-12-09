@@ -21,6 +21,14 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.94.0',
+    date: '2026-12-09',
+    items: [
+      { type: 'change', text: '卡表共編改為顯示目前草稿的修改與新增卡片摘要，可直接轉跳到卡片；新增卡片時可一併填寫適用欄位。' },
+      { type: 'change', text: '移除逐次修改紀錄與舊版本復原，清除已保存的修改快照。' },
+    ],
+  },
+  {
     version: '0.93.0',
     date: '2026-12-06',
     items: [

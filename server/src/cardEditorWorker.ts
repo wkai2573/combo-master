@@ -25,7 +25,7 @@ export default {
     return env.ASSETS?.fetch(request) ?? new Response('找不到頁面。', { status: 404 });
   },
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    await env.DB.prepare('DELETE FROM card_editor_history WHERE changed_at < ?')
+    await env.DB.prepare('DELETE FROM card_editor_operations WHERE changed_at < ?')
       .bind(Date.now() - 30 * 24 * 60 * 60 * 1000).run();
   },
 };
