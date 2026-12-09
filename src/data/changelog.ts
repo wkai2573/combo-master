@@ -21,6 +21,15 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.96.0',
+    date: '2026-12-09',
+    items: [
+      { type: 'change', text: '卡表收錄新招式「餘燼」、「餘燼之怒」與新關鍵字「自傷X」，對戰效果實作完成前暫不開放使用。' },
+      { type: 'change', text: '熔岩之擊的連擊值由 5 調整為 2，勇者的生命由 55 調整為 50。' },
+      { type: 'change', text: '調整有價無市與追擊戰衣的卡面文字。' },
+    ],
+  },
+  {
     version: '0.95.2',
     date: '2026-12-09',
     items: [

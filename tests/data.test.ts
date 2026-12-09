@@ -18,7 +18,7 @@ describe('卡表資料', () => {
     expect(card('A86').atk).toBe(3);
     expect(card('A87').text).toContain('翻開第 1 張我方裏側經驗');
     const game = scenario({ chars: [tableJson.uids.C1, tableJson.uids.C7], fullGame: true });
-    expect(game.state.players.map(({ zones }) => zones.deck.length)).toEqual([50, 50]);
+    expect(game.state.players.map(({ zones }) => zones.deck.length)).toEqual([45, 50]);
     expect(game.state.players.map(({ zones }) => zones.hand.length)).toEqual([5, 5]);
   });
 
@@ -110,7 +110,7 @@ describe('預設牌組', () => {
     const deck = presetDeck(id);
     const r = validateDeck(id, deck);
     expect(r.errors).toEqual([]);
-    expect(deck).toHaveLength(id === tableJson.uids.C1 || id === tableJson.uids.C7 ? 55 : 50);
+    expect(deck).toHaveLength(id === tableJson.uids.C7 ? 55 : 50);
   });
 
   it.each(PRESET_CHARACTER_IDS)('%s 的預設牌組涵蓋連擊值 1~9', (id) => {

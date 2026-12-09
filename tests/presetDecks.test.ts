@@ -47,7 +47,7 @@ describe('預設牌組的組成', () => {
 
   it.each(PRESET_CHARACTER_IDS)('%s：除了指定的效果卡與裝備，其餘名額由白板卡補滿', (id) => {
     const deck = presetDeck(id);
-    const size = id === '勇者' || id === '後人' ? 55 : 50;
+    const size = id === '後人' ? 55 : 50;
     expect(deck).toHaveLength(size);
     const fixed = MOVES[id].length * 3 + 3 /* 裝備 */ + (id === '後人' ? 4 : 0) + potionCopies(id);
     expect(whites(deck)).toHaveLength(size - fixed);

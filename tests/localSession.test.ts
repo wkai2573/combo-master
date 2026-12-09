@@ -15,7 +15,7 @@ const testReporter: RecordReporter = {
 beforeEach(() => {
   captured = [];
   vi.useFakeTimers();
-  vi.setSystemTime(9);
+  vi.setSystemTime(1);
   const data = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => data.get(k) ?? null,

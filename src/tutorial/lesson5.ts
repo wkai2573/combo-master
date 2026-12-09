@@ -1,9 +1,9 @@
 import { meOf, mine } from './kit';
 import { calcText, fxOf, NEXT, repeat, type TutorialChapter } from './script';
 
-/** 玩家先攻打出的招式：熔岩之擊（出招時發動，怒 3，對手直擊 1） */
+/** 玩家先攻打出的招式：熔岩之擊（連擊值 2，出招時發動，怒 3，對手直擊 1） */
 const LAVA = '熔岩之擊';
-/** 對手回應的招式：連擊值 6，和熔岩之擊的 5 之間沒有其他招式 */
+/** 對手回應的招式：連擊值 6；打完後範圍是 2~6，玩家手牌的連擊值都在範圍外且彼此不同（有相同連擊值會多出特技出招的選項） */
 const FOE_REPLY = '方塊6';
 
 /**
@@ -15,8 +15,8 @@ const FOE_REPLY = '方塊6';
 export const RAGE_DAMAGE_5: TutorialChapter = {
   characters: ['修行者', '教官'],
   first: 0,
-  hands: [[LAVA, '黑桃1', '紅心2', '梅花9', '黑桃8', '方塊4'], [FOE_REPLY, '紅心9', '黑桃8', '梅花1']],
-  decks: [repeat('方塊4', 10), repeat('梅花7', 10)],
+  hands: [[LAVA, '黑桃1', '梅花7', '梅花9', '黑桃8'], [FOE_REPLY, '紅心9', '黑桃8', '梅花1']],
+  decks: [repeat('方塊1', 10), repeat('梅花7', 10)],
   zones: [{ rage: ['黑桃2', '黑桃3', '黑桃4'] }, {}],
   steps: [
     {
