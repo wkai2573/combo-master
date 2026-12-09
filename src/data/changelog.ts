@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.97.0',
+    date: '2026-12-09',
+    items: [
+      { type: 'add', text: '劍士新招式「餘燼」與「餘燼之怒」配上卡圖，開放組牌與對戰使用。' },
+    ],
+  },
+  {
     version: '0.96.2',
     date: '2026-12-09',
     items: [

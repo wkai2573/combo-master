@@ -302,6 +302,12 @@
     "A104": {
       "template": "move"
     },
+    "A105": {
+      "template": "move"
+    },
+    "A106": {
+      "template": "move"
+    },
     "E1": {
       "template": "equipment"
     },
