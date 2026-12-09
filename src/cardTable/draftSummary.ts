@@ -4,7 +4,7 @@ import { temporaryNumber } from '../data/cardTableSync';
 import { isExCardId } from '../data/exCards';
 
 export type DraftSummaryTab = '卡片' | '角色' | '關鍵字' | 'Ex 卡';
-export type DraftSummaryItem = { uid: string; name: string; tab: DraftSummaryTab; action: '修改' | '新增' };
+export type DraftSummaryItem = { uid: string; name: string; tab: DraftSummaryTab; action: '修改' | '新增'; author?: string };
 export const displayDraftUid = (uid: string) => Number(uid.slice(1)) >= temporaryNumber ? '待領號' : uid;
 
 const tabForAddition = (addition: Addition): DraftSummaryTab => {

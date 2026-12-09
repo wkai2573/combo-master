@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.95.0',
+    date: '2026-12-09',
+    items: [
+      { type: 'add', text: '卡表共編會標示每個草稿項目最後是誰修改或新增的（GitHub 帳號），顯示在草稿項目摘要、表格的編號欄與欄位的「原值」旁。' },
+    ],
+  },
+  {
     version: '0.94.1',
     date: '2026-12-09',
     items: [

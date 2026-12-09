@@ -65,7 +65,7 @@ export function CloudDraftPanel({ cloud, changes, onJump }: {
       <h2>草稿項目</h2>
       {changes.length === 0 ? <p>目前沒有修改或新增的項目。</p> : <ul>
         {changes.map((item) => <li key={`${item.action}:${item.uid}`}>
-          <span><strong>{displayDraftUid(item.uid)} {item.name}</strong> {item.action === '修改' ? '有做修改' : '新增'}</span>
+          <span><strong>{displayDraftUid(item.uid)} {item.name}</strong> {item.action === '修改' ? '有做修改' : '新增'}{item.author && <small className="muted"> · {item.author}</small>}</span>
           <button type="button" onClick={() => onJump(item.uid, item.tab)}>轉跳</button>
         </li>)}
       </ul>}

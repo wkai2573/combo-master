@@ -200,8 +200,8 @@ function FieldTable<Row>({ label, prefix, fields, rows, actions = true, children
   );
 }
 
-function CardField({ field, value, original, reset, onChange, prefix, compact = false }: {
-  field: Field; value: Value; original?: Value; reset?: () => void; onChange: (value: Value) => void; prefix: string;
+function CardField({ field, value, original, author, reset, onChange, prefix, compact = false }: {
+  field: Field; value: Value; original?: Value; author?: string; reset?: () => void; onChange: (value: Value) => void; prefix: string;
   compact?: boolean;
 }) {
   const readOnly = useContext(ReadOnlyContext);
@@ -238,7 +238,7 @@ function CardField({ field, value, original, reset, onChange, prefix, compact = 
           />
         )}
       </label>
-      {original !== undefined && !readOnly && <div className="ct-original">原值 {showValue(original)} <button type="button" onClick={reset}>清除此欄</button></div>}
+      {original !== undefined && !readOnly && <div className="ct-original">原值 {showValue(original)}{author && <small className="ct-author"> · {author}</small>} <button type="button" onClick={reset}>清除此欄</button></div>}
     </div>
   );
 }
@@ -277,7 +277,9 @@ export function CardTablePage() {
   const jumpCounter = useRef(0);
   const [exportTried, setExportTried] = useState(false);
   const draft = editable ? cloud.draft : noDraft;
-  const draftSummary = summarizeDraft(cardTable, draft);
+  const authors = (editable ? cloud.state?.authors : undefined) ?? {};
+  const draftSummary = summarizeDraft(cardTable, draft).map((item) => ({ ...item, author: authors[item.uid] }));
+  const authorTag = (uid: string) => authors[uid] ? <small className="ct-author">{authors[uid]}</small> : null;
   useEffect(() => {
     if (!jumpRequest || jumpRequest.tab !== tab) return;
     let timer = 0;
@@ -507,7 +509,7 @@ export function CardTablePage() {
   function renderCardField(entry: (typeof cards)[number], field: Field, compact = false) {
     const edit = entry.edits.find((item) => item.field === field);
     return <CardField key={field} prefix={entry.uid[0]} field={field} value={edit ? edit.value : cardValue(entry.card, field)}
-      original={edit?.base} reset={() => editField(entry, field, cardValue(entry.base, field))}
+      original={edit?.base} author={authors[entry.uid]} reset={() => editField(entry, field, cardValue(entry.base, field))}
       onChange={(value) => editField(entry, field, value)} compact={compact} />;
   }
   const characters = sortByOrder([
@@ -545,7 +547,7 @@ export function CardTablePage() {
     const edit = added ? undefined : draft.edits.find((item) => item.uid === uid && item.field === field);
     const update = onChange ?? ((changedField, value) => changeField(uid, changedField, base, value));
     return <CardField prefix={uid[0]} field={field} value={edit ? edit.value : base}
-      original={edit?.base} reset={() => update(field, base)} onChange={(value) => update(field, value)} compact />;
+      original={edit?.base} author={authors[uid]} reset={() => update(field, base)} onChange={(value) => update(field, value)} compact />;
   }
 
   function recordValue(uid: string, entry: Parameters<typeof cardValue>[0], field: Field, added: boolean): Value {
@@ -709,7 +711,7 @@ export function CardTablePage() {
               {(entry, index) => (
                 <tr key={entryKey(entry)} data-record-uid={entry.uid}
                   className={`${entry.added || selection === entryKey(entry) ? 'ct-sheet-marked ' : ''}${jumpHighlight === entry.uid ? 'ct-jump-target' : ''}`}>
-                  <th scope="row">{shownUid(entry.uid)}{entry.added && <small>草稿</small>}</th>
+                  <th scope="row">{shownUid(entry.uid)}{entry.added && <small>草稿</small>}{authorTag(entry.uid)}</th>
                   {sheetCardFields.map((field) => <td key={field}>
                     {cardFieldVisible(entry, field) ? renderCardField(entry, field, true) : '—'}
                   </td>)}
@@ -758,7 +760,7 @@ export function CardTablePage() {
               return (
                 <tr key={recordKey} data-record-uid={uid}
                   className={`${added ? 'ct-sheet-marked ' : ''}${jumpHighlight === uid ? 'ct-jump-target' : ''}`}>
-                  <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}</th>
+                  <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}{authorTag(uid)}</th>
                   {characterFields.map((field) => <td key={field}>
                     {renderRecordField(uid, character, field, editCharacter, added)}
                     {field === 'cls' && draft.edits.some((edit) => edit.uid === uid && edit.field === 'cls')
@@ -788,7 +790,7 @@ export function CardTablePage() {
               const { uid, keyword, added } = entry;
               return <tr key={keywordKey(entry)} data-record-uid={uid}
                 className={`${added ? 'ct-sheet-marked ' : ''}${jumpHighlight === uid ? 'ct-jump-target' : ''}`}>
-                <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}</th>
+                <th scope="row">{shownUid(uid)}{added && <small>草稿</small>}{authorTag(uid)}</th>
                 {keywordFields.map((field) => <td key={field}>{renderRecordField(uid, keyword, field,
                   (changedField, value) => editKeyword(uid, keyword, added, changedField, value), added)}</td>)}
                 {!readOnly && <td className="ct-row-actions">

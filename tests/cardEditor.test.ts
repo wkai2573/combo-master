@@ -67,7 +67,7 @@ beforeEach(async () => {
   githubState.revoked.clear();
   for (const [code, account] of Object.entries(accounts)) Object.assign(account, { push: code !== 'reader', outage: code === 'flaky', hidden: false });
   fakeGithub();
-  env = { DB: sqliteD1(['0003-card-editor.sql', '0004-card-editor-remove-history.sql', '0005-card-editor-record-operations.sql']), GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret',
+  env = { DB: sqliteD1(['0003-card-editor.sql', '0004-card-editor-remove-history.sql', '0005-card-editor-record-operations.sql', '0006-card-editor-authors.sql']), GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret',
     CARD_EDITOR_SESSION_KEY: 'test-session-key-for-card-editor', CARD_EDITOR_MAINTAINERS: 'Maintainer-User' };
   sessions = {};
   for (const code of [editor, maintainer, 'reader']) sessions[code] = (await signIn(code)).session ?? '';
@@ -282,7 +282,8 @@ describe('卡表共編 HTTP', () => {
     await legacyDb.prepare('INSERT INTO card_editor_history (revision, baseline, actor, changed_at, operation, numbers, previous, draft) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(1, 'old-baseline', 'editor-user', Date.now(), operation, JSON.stringify({ A999: 'A12' }), '{}', '{}').run();
 
-    legacyDb.exec(readFileSync(new URL('../server/migrations/0004-card-editor-remove-history.sql', import.meta.url), 'utf8'));
+    for (const file of ['0004-card-editor-remove-history.sql', '0006-card-editor-authors.sql'])
+      legacyDb.exec(readFileSync(new URL('../server/migrations/' + file, import.meta.url), 'utf8'));
 
     expect(await legacyDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'card_editor_history'").first()).toBeNull();
     expect((await send('/history')).status).toBe(404);
@@ -348,6 +349,25 @@ describe('卡表共編 HTTP', () => {
     expect(conflict.status).toBe(409);
     expect((await conflict.json()).conflicts).toMatchObject([{ key: 'A12:atk', cloud: { value: 3 }, mine: { value: 4 } }]);
     expect((await get()).draft.edits).toEqual(expect.arrayContaining([editAtk, editDef]));
+  });
+
+  it('草稿記錄每個項目最後是誰動過；沒動到的項目保留原作者，清空後移除', async () => {
+    const first = await get();
+    expect(first.authors).toEqual({});
+    expect((await save(first, withEdits(editAtk))).status).toBe(200);
+    expect((await get()).authors).toEqual({ A12: editor });
+
+    const second = await get(maintainer);
+    expect((await save(second, withEdits(editAtk, editDef), maintainer)).status).toBe(200);
+    expect((await get()).authors).toEqual({ A12: maintainer });
+
+    const third = await get();
+    const unrelated = { ...emptyDraft(), deletions: [{ uid: 'A13', id: cardTable.uids.A13 }] };
+    expect((await save(third, { ...withEdits(editAtk, editDef), deletions: unrelated.deletions })).status).toBe(200);
+    expect((await get()).authors).toEqual({ A12: maintainer, A13: editor });
+
+    expect((await apply(await get(maintainer), '/clear', maintainer)).status).toBe(200);
+    expect((await get()).authors).toEqual({});
   });
 
   it('刪除與欄位改動衝突，只有維護者可以清空草稿；修改快照不再提供查詢或復原', async () => {

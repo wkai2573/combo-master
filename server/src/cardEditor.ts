@@ -7,7 +7,7 @@ import type { D1Like } from './d1';
 
 /** login 是小寫的 GitHub 帳號名；canEdit 表示對倉庫有 push 以上權限 */
 export type EditorIdentity = { login: string; canEdit: boolean; maintainer: boolean };
-type Row = { revision: number; baseline: string; version: string; draft: string; review: string; seq: string };
+type Row = { revision: number; baseline: string; version: string; draft: string; review: string; seq: string; authors: string };
 type SavedOperation = { numbers: string };
 const maxDraftBytes = 280_000;
 const maxBodyBytes = 650_000;
@@ -50,11 +50,35 @@ function out(value: unknown, status = 200) {
 }
 
 const decodeDraft = (value: string): Draft => JSON.parse(value);
+
+/** 每張卡（角色、關鍵字）在草稿裡的內容，用來判斷這次儲存動到了哪些項目 */
+function recordParts(draft: Draft) {
+  const parts = new Map<string, string[]>();
+  const part = (uid: string) => parts.get(uid) ?? parts.set(uid, []).get(uid)!;
+  for (const edit of draft.edits) part(edit.uid).push(JSON.stringify(edit));
+  for (const addition of draft.additions) part(addition.uid).push(JSON.stringify(addition));
+  for (const deletion of draft.deletions) part(deletion.uid).push(JSON.stringify(deletion));
+  for (const list of parts.values()) list.sort();
+  return parts;
+}
+
+/** 依這次儲存更新「誰最後動過這個項目」：內容有變的項目記為目前操作者，其餘沿用，不在草稿裡的項目移除 */
+function nextAuthors(previous: Record<string, string>, before: Draft, after: Draft, login: string) {
+  const old = recordParts(before);
+  const authors: Record<string, string> = {};
+  for (const [uid, parts] of recordParts(after)) {
+    const changed = JSON.stringify(old.get(uid)) !== JSON.stringify(parts);
+    if (changed) authors[uid] = login;
+    else if (previous[uid]) authors[uid] = previous[uid];
+  }
+  return authors;
+}
 const decodeReview = (value: string): DraftConflict[] => JSON.parse(value);
 
 function view(row: Row, identity: EditorIdentity) {
   return { revision: row.revision, baseline: row.baseline, draft: decodeDraft(row.draft),
-    review: decodeReview(row.review), actor: identity.login, maintainer: identity.maintainer };
+    review: decodeReview(row.review), authors: JSON.parse(row.authors) as Record<string, string>,
+    actor: identity.login, maintainer: identity.maintainer };
 }
 
 async function readBody(request: Request) {
@@ -101,14 +125,14 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
   const baseline = await baselineKey();
   const now = Date.now();
   const initialDraft = JSON.stringify(emptyDraft());
-  const read = () => db.prepare('SELECT revision, baseline, version, draft, review, seq FROM card_editor WHERE id = 1').first<Row>();
-  if (!await read()) await db.prepare('INSERT OR IGNORE INTO card_editor VALUES (1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  const read = () => db.prepare('SELECT revision, baseline, version, draft, review, seq, authors FROM card_editor WHERE id = 1').first<Row>();
+  if (!await read()) await db.prepare('INSERT OR IGNORE INTO card_editor (id, revision, baseline, version, draft, review, seq, actor, changed_at, operation, numbers) VALUES (1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(baseline, pkg.version, initialDraft, '[]', JSON.stringify(cardTable.uidSeq), '', now, '', '{}').run();
 
   const write = async (previous: Row, next: Row, actor: string, id: string, numbers: Record<string, string>) => {
     if (new TextEncoder().encode(next.draft + next.review).byteLength > maxDraftBytes) throw new Error('草稿超出同步容量。');
-    const result = await db.prepare('UPDATE card_editor SET revision = revision + 1, baseline = ?, version = ?, draft = ?, review = ?, seq = ?, actor = ?, changed_at = ?, operation = ?, numbers = ? WHERE id = 1 AND revision = ?')
-      .bind(next.baseline, next.version, next.draft, next.review, next.seq, actor, now, id, JSON.stringify(numbers), previous.revision).run();
+    const result = await db.prepare('UPDATE card_editor SET revision = revision + 1, baseline = ?, version = ?, draft = ?, review = ?, seq = ?, authors = ?, actor = ?, changed_at = ?, operation = ?, numbers = ? WHERE id = 1 AND revision = ?')
+      .bind(next.baseline, next.version, next.draft, next.review, next.seq, next.authors, actor, now, id, JSON.stringify(numbers), previous.revision).run();
     // 操作紀錄由資料庫觸發器 card_editor_operations_record 在同一筆更新內寫入，避免兩步之間中斷而失去去重資料
     return result.meta.changes > 0;
   };
@@ -131,14 +155,21 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
       const next = rebaseDraft(cloud, published, cardTable);
       const nextSeq = { ...seq };
       for (const prefix of issuedPrefixes) nextSeq[prefix] = Math.max(seq[prefix], cardTable.uidSeq[prefix]);
+      const renamed: Record<string, string> = {};
       const additions = next.draft.additions.map((item) => {
         if (!Object.hasOwn(cardTable.uids, item.uid)) return item;
         const prefix = item.uid[0] as UidPrefix;
-        return { ...item, uid: prefix + ++nextSeq[prefix] };
+        return { ...item, uid: renamed[item.uid] = prefix + ++nextSeq[prefix] };
       });
+      const kept = recordParts({ ...next.draft, additions });
+      const previousAuthors: Record<string, string> = JSON.parse(row.authors);
+      const authors = Object.fromEntries([...kept.keys()].flatMap((uid) => {
+        const author = previousAuthors[Object.keys(renamed).find((old) => renamed[old] === uid) ?? uid];
+        return author ? [[uid, author]] : [];
+      }));
       const nextRow = { ...row, baseline, version: pkg.version, draft: JSON.stringify({ ...next.draft, additions }),
         review: JSON.stringify([...new Map([...review, ...next.review].map((entry) => [entry.key, entry])).values()]),
-        seq: JSON.stringify(nextSeq) };
+        seq: JSON.stringify(nextSeq), authors: JSON.stringify(authors) };
       if (await write(row, nextRow, '正式卡表', crypto.randomUUID(), {})) {
         if (receipt) await db.prepare('DELETE FROM card_editor_exports WHERE receipt = ?').bind(receipt).run();
       }
@@ -204,7 +235,8 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
       }
       const { draft, mapping, seq: nextSeq } = allocateNumbers(normalize(candidate), seq);
       Object.assign(mapping, reissued);
-      const next = { ...row, draft: JSON.stringify(draft), review: JSON.stringify(nextReview), seq: JSON.stringify(nextSeq) };
+      const authors = nextAuthors(JSON.parse(row.authors), cloud, draft, identity.login);
+      const next = { ...row, draft: JSON.stringify(draft), review: JSON.stringify(nextReview), seq: JSON.stringify(nextSeq), authors: JSON.stringify(authors) };
       if (await write(row, next, identity.login, id, mapping))
         return out({ state: view({ ...next, revision: row.revision + 1 }, identity), applied: draft, mapping });
     } catch (error) {

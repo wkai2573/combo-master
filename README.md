@@ -151,7 +151,7 @@ Ex 卡的名稱須以 `Ex-` 開頭，卡表的「Ex-卡名」關鍵字統一說�
 
 登入狀態維持 90 天。每 6 小時會用使用者本人的憑證向 GitHub 複查權限：被移出共同編輯者或撤銷授權的人，下次複查就降為唯讀。GitHub 暫時連不上時沿用上次結果，最多再撐 24 小時，之後降為唯讀，連線恢復自動復原。維護者由 Worker 變數 `CARD_EDITOR_MAINTAINERS` 的 GitHub 帳號清單決定（不分大小寫），可清空草稿。未登入者與沒有編輯權的人看不到共用草稿。
 
-欄位改動會自動儲存。離線時瀏覽器會保留改動，重新連線後補傳。同時修改同一欄、同一份順序，或同時刪除與編輯同一筆資料，後送出的人會看到兩邊的差異並選擇採用哪一份。新增項目在雲端儲存時取得暫領編號。編輯者可匯入別人提供的差異檔、找回同一瀏覽器未同步的改動，並在頁面上方查看目前草稿修改與新增了哪些項目（可轉跳到該項目），以及匯出差異檔。共編服務不保留逐次修改紀錄，也不能復原舊版本。
+欄位改動會自動儲存。離線時瀏覽器會保留改動，重新連線後補傳。同時修改同一欄、同一份順序，或同時刪除與編輯同一筆資料，後送出的人會看到兩邊的差異並選擇採用哪一份。新增項目在雲端儲存時取得暫領編號。編輯者可匯入別人提供的差異檔、找回同一瀏覽器未同步的改動，並在頁面上方查看目前草稿修改與新增了哪些項目（可轉跳到該項目），以及匯出差異檔。共編服務不保留逐次修改紀錄，也不能復原舊版本，只記錄每個草稿項目最後是誰動過（GitHub 帳號），顯示在草稿項目摘要、表格編號欄與欄位的「原值」旁；遷移 0006 之前已存在的草稿沒有這項資料，不顯示帳號。
 
 共編匯出會附上 `cloudRevision`，照上面的指令匯入後一併提交。審核期間可繼續編輯。正式版發布時，已套用的提案會清除，後續提案會以新的正式值作基準。正式版另有不同改動時，共編頁會列為待確認。
 
@@ -161,12 +161,12 @@ Ex 卡的名稱須以 `Ex-` 開頭，卡表的「Ex-卡名」關鍵字統一說�
 
 1. 建立 GitHub OAuth App（GitHub 帳戶設定的 Developer settings 下的 OAuth Apps）。Homepage URL 填共編網址，Authorization callback URL（新版表單叫 Redirect URI）填 `https://combo-master-card-editor.combo-master-tcg.workers.dev/combo-master/cardTable/editor/callback`。**取消勾選「Expire user access tokens」**：Worker 不會用 refresh token 換新憑證，憑證 8 小時過期後，下一次權限複查會被 GitHub 拒絕，共同編輯者會被降為唯讀。建立後產生 client secret。
 2. 設定 Worker 的機密：依序執行 `bunx wrangler@4 secret put GITHUB_CLIENT_ID --config server/card-editor.wrangler.toml`、`GITHUB_CLIENT_SECRET`、`CARD_EDITOR_SESSION_KEY`。最後一個是自己產生的一長串隨機字串，用來加密登入 Cookie，例如 `node -e "console.log(crypto.randomUUID() + crypto.randomUUID())"`。換掉它會讓所有人登出。維護者清單在 `server/card-editor.wrangler.toml` 的 `[vars]`。
-3. 首次部署時依序執行 `bun run server:db:migrate:0003`、`0004`、`0005`（同樣是 `bun run server:db:migrate:000N`）、`bun run build:card-editor` 和 `bun run server:card-editor:deploy`。**資料庫遷移一定要先跑、再部署 Worker**，順序是編號由小到大；0005 可重複執行，0004 跑過後不要重跑（歷史表已刪除會報錯）。之後有新遷移時，先跑遷移再推送。
+3. 首次部署時依序執行 `bun run server:db:migrate:0003`、`0004`、`0005`、`0006`（同樣是 `bun run server:db:migrate:000N`）、`bun run build:card-editor` 和 `bun run server:card-editor:deploy`。**資料庫遷移一定要先跑、再部署 Worker**，順序是編號由小到大；0005 可重複執行，0004 與 0006 跑過後不要重跑（0004 的歷史表已刪除、0006 的欄位已存在，都會報錯，資料不受影響）。之後有新遷移時，先跑遷移再推送。
 4. **舊版曾用 Cloudflare Access 保護這個 Worker。** 部署新版前，先到 Cloudflare Zero Trust 的 Access 控制 → 應用程式，刪除或停用這個 Worker 的 Access 應用程式（Worker 設定頁的「網域」分頁顯示「任何人皆可造訪」不代表沒有 Access，要以 Zero Trust 的應用程式清單為準），並刪掉 Worker 變數 `CARD_EDITOR_AUD`、`CARD_EDITOR_TEAM_DOMAIN`。否則 Access 會擋在 GitHub 登入前面，所有請求都被導去信箱登入。
 5. 用兩種帳號各驗證一次：共同編輯者登入後可編輯，頁首顯示帳號；不是共同編輯者的 GitHub 帳號登入後唯讀並看到說明；未登入可瀏覽但不能編輯。如果共同編輯者登入後仍是唯讀，代表 GitHub 沒有對這個授權回報倉庫權限，需要在登入請求加上 `scope=public_repo`（`server/src/cardEditorAuth.ts` 的授權網址參數）。
 6. 選用：在 GitHub 設定 repository variable `CARD_EDITOR_URL`（共編網址）與 repository secret `CLOUDFLARE_CARD_EDITOR_API_TOKEN`（Worker 部署權杖），推送到 `main` 後發布流程就會自動建置並部署共編 Worker。設定前不會執行，有倉庫寫入權限即可用 `gh variable set`、`gh secret set` 設定。權杖用 Cloudflare 的「編輯 Cloudflare Workers」範本建立，帳戶選共編 Worker 所在的帳戶，不要設 IP 過濾。
 
-本機可以執行 `bun run build:card-editor`、`bun run server:db:migrate:0003:local`、`0004:local`、`0005:local`（依序）。要在本機試跑登入，另建一個 OAuth App，callback URL 填 `http://localhost:5173/combo-master/cardTable/editor/callback`（Vite 轉發時會保留原本的主機名稱）。複製 `server/card-editor.wrangler.toml` 到同目錄，移除 `[assets]` 和排程，並把檔案裡原有的 `[vars]` 區段整段換成下方設定。使用 `bunx wrangler@4 dev --local --config <本機設定檔>` 啟動 Worker。設定 `CARD_EDITOR_PROXY=http://127.0.0.1:8787` 後執行 `bun run dev`，開啟 `http://localhost:5173/cardTable/` 點「登入共編」。本機設定檔含機密，不要提交。
+本機可以執行 `bun run build:card-editor`、`bun run server:db:migrate:0003:local`、`0004:local`、`0005:local`、`0006:local`（依序）。要在本機試跑登入，另建一個 OAuth App，callback URL 填 `http://localhost:5173/combo-master/cardTable/editor/callback`（Vite 轉發時會保留原本的主機名稱）。複製 `server/card-editor.wrangler.toml` 到同目錄，移除 `[assets]` 和排程，並把檔案裡原有的 `[vars]` 區段整段換成下方設定。使用 `bunx wrangler@4 dev --local --config <本機設定檔>` 啟動 Worker。設定 `CARD_EDITOR_PROXY=http://127.0.0.1:8787` 後執行 `bun run dev`，開啟 `http://localhost:5173/cardTable/` 點「登入共編」。本機設定檔含機密，不要提交。
 
 ```toml
 [vars]

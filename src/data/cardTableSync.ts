@@ -8,7 +8,8 @@ export const temporaryNumber = 1_000_000_000_000;
 export type Choice = 'cloud' | 'mine';
 export type DraftConflict = { key: string; base: unknown; cloud: unknown; mine: unknown };
 export type DraftState = { revision: number; baseline: string; draft: Draft; review: DraftConflict[] };
-export type EditorState = DraftState & { actor: string; maintainer: boolean };
+/** authors：草稿裡每個項目（編號）最後是誰動過，值為 GitHub 帳號 */
+export type EditorState = DraftState & { authors: Record<string, string>; actor: string; maintainer: boolean };
 
 export const same = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
