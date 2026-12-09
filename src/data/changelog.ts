@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.94.1',
+    date: '2026-12-09',
+    items: [
+      { type: 'fix', text: '卡表共編新增角色時不再出現重複的名稱欄位；卡片與 Ex 卡的新增欄位各自獨立，新增完成後會清空。' },
+    ],
+  },
+  {
     version: '0.94.0',
     date: '2026-12-09',
     items: [

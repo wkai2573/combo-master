@@ -41,6 +41,8 @@ const defaultCard = (kind: CardKind, cls: (typeof classes)[number]): CardData =>
   if (kind === 'buff') card.duration = 0;
   return card;
 };
+const blankCharacter: CharacterData = { id: '', name: '', cls: '共用', hp: 0, expReq: 0, text: '', awakenText: '', pending: true };
+const blankKeyword: Keyword = { name: '', group: '名詞', desc: '' };
 const fieldsForCardKind = (kind: CardKind): readonly Field[] => kind === 'move'
   ? ['traits', 'atk', 'def', 'combo', 'text']
   : kind === 'equip' ? ['traits', 'expReq', 'slot', 'text'] : ['traits', 'expReq', 'duration', 'text'];
@@ -257,8 +259,9 @@ export function CardTablePage() {
   const [newCardClass, setNewCardClass] = useState<(typeof classes)[number]>('共用');
   const [exKind, setExKind] = useState<CardKind>('move');
   const [newCard, setNewCard] = useState<CardData>(() => defaultCard('move', '共用'));
-  const [newCharacter, setNewCharacter] = useState<CharacterData>({ id: '', name: '', cls: '共用', hp: 0, expReq: 0, text: '', awakenText: '', pending: true });
-  const [newKeyword, setNewKeyword] = useState<Keyword>({ name: '', group: '名詞', desc: '' });
+  const [newExCard, setNewExCard] = useState<CardData>(() => defaultCard('move', '共用'));
+  const [newCharacter, setNewCharacter] = useState<CharacterData>(blankCharacter);
+  const [newKeyword, setNewKeyword] = useState<Keyword>(blankKeyword);
   const [filterKind, setFilterKind] = useState<'all' | CardKind>('all');
   const [exFilterKind, setExFilterKind] = useState<'all' | CardKind>('all');
   const [combo, setCombo] = useState(0);
@@ -380,6 +383,7 @@ export function CardTablePage() {
       const uid = temporaryUid('C');
       const character: CharacterData = { ...newCharacter, id, name: id, pending: true };
       addToDraft({ uid, character });
+      setNewCharacter(blankCharacter);
       setName('');
       setMessage('');
       setSelection('draft:' + uid);
@@ -396,11 +400,14 @@ export function CardTablePage() {
     }
     const uid = temporaryUid(prefix || { move: 'A', equip: 'E', buff: 'B' }[kind]);
     const recordKind = isEx ? exKind : kind;
-    const card: CardData = { ...newCard, id, name: id, kind: recordKind, cls: isEx ? '共用' : newCardClass };
+    const card: CardData = { ...(isEx ? newExCard : newCard), id, name: id, kind: recordKind, cls: isEx ? '共用' : newCardClass };
     const addition = isKeyword ? { uid, keyword: { ...newKeyword, name: id } } : {
       uid, card,
     };
     addToDraft(addition);
+    if (isKeyword) setNewKeyword(blankKeyword);
+    else if (isEx) setNewExCard(defaultCard(exKind, '共用'));
+    else setNewCard(defaultCard(kind, newCardClass));
     setName('');
     setMessage('');
     setSelection('draft:' + uid);
@@ -599,7 +606,7 @@ export function CardTablePage() {
       {!readOnly && <form className="ct-new" onSubmit={addRecord}>
         <label>{isCharacter ? '新角色名稱' : tab === '關鍵字' ? '新關鍵字名稱' : '新卡名稱'} <input required maxLength={100} placeholder={isEx ? 'Ex-' : undefined} value={name} onChange={(e) => setName(e.target.value)} /></label>
         {(tab === '卡片' || isEx) && <label>類型 <select value={isEx ? exKind : kind} onChange={(e) => isEx
-          ? (setExKind(e.target.value as CardKind), setNewCard(defaultCard(e.target.value as CardKind, '共用')))
+          ? (setExKind(e.target.value as CardKind), setNewExCard(defaultCard(e.target.value as CardKind, '共用')))
           : (setKind(e.target.value as CardKind), setNewCard(defaultCard(e.target.value as CardKind, newCardClass)))}>
           {Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}
@@ -612,9 +619,9 @@ export function CardTablePage() {
         <div className="ct-new-fields" aria-label="新增項目欄位">
           {(tab === '卡片' || isEx) && fieldsForCardKind(isEx ? exKind : kind).map((field) =>
             <CardField key={field} prefix={isEx ? 'X' : { move: 'A', equip: 'E', buff: 'B' }[kind]}
-              field={field} value={(newCard as unknown as Record<Field, Value>)[field]}
-              onChange={(value) => setNewCard((card) => ({ ...card, [field]: value ?? undefined }))} />)}
-          {isCharacter && ([...characterFields, 'text', 'awakenText'] as readonly Field[]).map((field) =>
+              field={field} value={((isEx ? newExCard : newCard) as unknown as Record<Field, Value>)[field]}
+              onChange={(value) => (isEx ? setNewExCard : setNewCard)((card) => ({ ...card, [field]: value ?? undefined }))} />)}
+          {isCharacter && addedCharacterFields.filter((field) => field !== 'name').map((field) =>
             <CardField key={field} prefix="C" field={field} value={(newCharacter as unknown as Record<Field, Value>)[field]}
               onChange={(value) => setNewCharacter((character) => ({ ...character, [field]: value ?? undefined }))} />)}
           {tab === '關鍵字' && keywordFields.filter((field) => field !== 'name').map((field) =>

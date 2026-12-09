@@ -9,7 +9,6 @@ import type { D1Like } from './d1';
 export type EditorIdentity = { login: string; canEdit: boolean; maintainer: boolean };
 type Row = { revision: number; baseline: string; version: string; draft: string; review: string; seq: string };
 type SavedOperation = { numbers: string };
-const retention = 30 * 24 * 60 * 60 * 1000;
 const maxDraftBytes = 280_000;
 const maxBodyBytes = 650_000;
 const issuedPrefixes = Object.keys(cardTable.uidSeq) as UidPrefix[];
@@ -110,11 +109,8 @@ export async function handleCardEditor(request: Request, db: D1Like, identity?: 
     if (new TextEncoder().encode(next.draft + next.review).byteLength > maxDraftBytes) throw new Error('草稿超出同步容量。');
     const result = await db.prepare('UPDATE card_editor SET revision = revision + 1, baseline = ?, version = ?, draft = ?, review = ?, seq = ?, actor = ?, changed_at = ?, operation = ?, numbers = ? WHERE id = 1 AND revision = ?')
       .bind(next.baseline, next.version, next.draft, next.review, next.seq, actor, now, id, JSON.stringify(numbers), previous.revision).run();
-    if (!result.meta.changes) return false;
-    await db.prepare('INSERT OR IGNORE INTO card_editor_operations (actor, operation, numbers, changed_at) VALUES (?, ?, ?, ?)')
-      .bind(actor, id, JSON.stringify(numbers), now).run();
-    await db.prepare('DELETE FROM card_editor_operations WHERE changed_at < ?').bind(now - retention).run();
-    return true;
+    // 操作紀錄由資料庫觸發器 card_editor_operations_record 在同一筆更新內寫入，避免兩步之間中斷而失去去重資料
+    return result.meta.changes > 0;
   };
   let body: Record<string, unknown> = {};
   if (request.method === 'POST') {

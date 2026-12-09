@@ -1,7 +1,7 @@
 {
   "name": "combo-master-tcg",
   "private": true,
-  "version": "0.94.0",
+  "version": "0.94.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -30,6 +30,8 @@
     "server:db:migrate:0003": "bunx wrangler@4 d1 execute combo-master-card-editor --remote --file server/migrations/0003-card-editor.sql --config server/card-editor.wrangler.toml",
     "server:db:migrate:0004:local": "bunx wrangler@4 d1 execute combo-master-card-editor --local --file server/migrations/0004-card-editor-remove-history.sql --config server/card-editor.wrangler.toml",
     "server:db:migrate:0004": "bunx wrangler@4 d1 execute combo-master-card-editor --remote --file server/migrations/0004-card-editor-remove-history.sql --config server/card-editor.wrangler.toml",
+    "server:db:migrate:0005:local": "bunx wrangler@4 d1 execute combo-master-card-editor --local --file server/migrations/0005-card-editor-record-operations.sql --config server/card-editor.wrangler.toml",
+    "server:db:migrate:0005": "bunx wrangler@4 d1 execute combo-master-card-editor --remote --file server/migrations/0005-card-editor-record-operations.sql --config server/card-editor.wrangler.toml",
     "server:card-editor:deploy": "bunx wrangler@4 deploy --config server/card-editor.wrangler.toml",
     "server:deploy": "bunx wrangler@4 deploy --config server/wrangler.toml",
     "server:check": "bun scripts/check-records-server.ts"

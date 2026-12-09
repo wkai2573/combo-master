@@ -67,7 +67,7 @@ beforeEach(async () => {
   githubState.revoked.clear();
   for (const [code, account] of Object.entries(accounts)) Object.assign(account, { push: code !== 'reader', outage: code === 'flaky', hidden: false });
   fakeGithub();
-  env = { DB: sqliteD1(['0003-card-editor.sql', '0004-card-editor-remove-history.sql']), GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret',
+  env = { DB: sqliteD1(['0003-card-editor.sql', '0004-card-editor-remove-history.sql', '0005-card-editor-record-operations.sql']), GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret',
     CARD_EDITOR_SESSION_KEY: 'test-session-key-for-card-editor', CARD_EDITOR_MAINTAINERS: 'Maintainer-User' };
   sessions = {};
   for (const code of [editor, maintainer, 'reader']) sessions[code] = (await signIn(code)).session ?? '';
@@ -291,6 +291,22 @@ describe('卡表共編 HTTP', () => {
     expect(repeated.state.revision).toBe(0);
     expect(repeated.state.draft).toEqual(emptyDraft());
     expect(repeated.mapping).toEqual({ A999: 'A12' });
+  });
+
+  it('操作紀錄隨草稿更新同一筆寫入，遷移 0005 可重複執行', async () => {
+    const db = env.DB as ReturnType<typeof sqliteD1>;
+    const migration = readFileSync(new URL('../server/migrations/0005-card-editor-record-operations.sql', import.meta.url), 'utf8');
+    db.exec(migration);
+    const operation = crypto.randomUUID();
+    const before = await get();
+    const first = await (await save(before, withEdits(editAtk), editor, operation)).json();
+    const stored = await db.prepare('SELECT numbers FROM card_editor_operations WHERE actor = ? AND operation = ?').bind(editor, operation).first<{ numbers: string }>();
+    expect(stored && JSON.parse(stored.numbers)).toEqual(first.mapping ?? {});
+    const repeated = await (await save(before, withEdits(editAtk), editor, operation)).json();
+    expect(repeated.state.revision).toBe(first.state.revision);
+    expect(repeated.mapping).toEqual(first.mapping ?? {});
+    await db.prepare('UPDATE card_editor SET changed_at = changed_at + 1, operation = ?, actor = ?').bind('x'.repeat(36), 'trigger-user').run();
+    expect(await db.prepare('SELECT 1 AS found FROM card_editor_operations WHERE actor = ?').bind('trigger-user').first()).not.toBeNull();
   });
 
   it('未登入、工作階段遭竄改或過期時都被拒絕', async () => {
