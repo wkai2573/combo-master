@@ -288,7 +288,7 @@ const 餘燼 = defineSource({
   },
 });
 
-// 餘燼之怒（劍士，卡表 A106，內部 id「餘燼之怒1」）：[頂] +X+X。X＝我方特技區【餘燼】（A105）的張數。
+// 餘燼之怒（劍士，卡表 A106，內部 id「餘燼之怒1」）：[頂] +X+X。X＝我方特技區名稱為「餘燼」（A105）的卡的張數。
 const 餘燼之怒加成 = ({ g, p, self }: Ctx) =>
   isMoveStackTop(g, self) ? Z(g, p, 'stunt').filter((card) => card.id === '餘燼之怒').length : 0;
 const 餘燼之怒 = defineSource({
