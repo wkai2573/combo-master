@@ -58,6 +58,13 @@ function proposedOrder(list: OrderList, base: string[], order: string[], draft: 
 }
 const baseIds = new Set(generatedCards.map((card) => card.id));
 
+/** 新卡或新角色的內部 id：預設取名稱，但名稱剛好等於已使用過的 id（含改名前的舊 id）時加數字尾碼，名稱本身不受影響。 */
+export function uniqueRecordId(name: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(name)) return name;
+  for (let suffix = 1; ; suffix++) if (!used.has(name + suffix)) return name + suffix;
+}
+
 export function nextCardUid(table: CardTableData, kind: CardKind, previous: string[]): string {
   return nextUid(table, prefixes[kind], previous);
 }

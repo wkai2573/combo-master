@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.95.2',
+    date: '2026-12-09',
+    items: [
+      { type: 'fix', text: '卡表共編新增卡片、Ex 卡與角色時，名稱只和目前使用中的名稱比對。卡片或角色改名後，舊名稱可以再用來建立新項目。' },
+    ],
+  },
+  {
     version: '0.95.1',
     date: '2026-12-09',
     items: [

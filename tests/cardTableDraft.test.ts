@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardTable, readTableCards, readTableCharacters } from '../src/data/cardTableData';
-import { applyDiff, blankMoveAdditions, blankMoveMessage, emptyDraft, makeDiff, nextCardUid, nextUid, orderOf, parseDiff, realignDraft, type Draft } from '../src/data/cardTableDraft';
+import { applyDiff, blankMoveAdditions, blankMoveMessage, emptyDraft, makeDiff, nextCardUid, nextUid, orderOf, parseDiff, realignDraft, uniqueRecordId, type Draft } from '../src/data/cardTableDraft';
 import { getCharacter } from '../src/data/cards';
 import type { CardData } from '../src/data/types';
 
@@ -9,6 +9,34 @@ const uid = Object.keys(cardTable.uids).find((key) => cardTable.uids[key] === ca
 const change = { uid, field: 'atk' as const, base: card.atk, value: card.atk + 1 };
 const diffOf = (partial: Partial<Draft>) => makeDiff(cardTable, { ...emptyDraft(), ...partial }, '0.63.1');
 const newCard = { ...card, id: '測試新卡', name: '測試新卡', text: '提案效果。' };
+
+describe('新卡內部 id', () => {
+  it('名稱沒被用過時 id 直接取名稱', () => {
+    expect(uniqueRecordId('新卡', ['舊卡'])).toBe('新卡');
+  });
+
+  it('名稱等於已使用過的 id（含改名前的舊 id）時加尾碼，並略過已被佔用的尾碼', () => {
+    expect(uniqueRecordId('餘燼之怒', ['餘燼之怒'])).toBe('餘燼之怒1');
+    expect(uniqueRecordId('餘燼之怒', ['餘燼之怒', '餘燼之怒1'])).toBe('餘燼之怒2');
+    expect(uniqueRecordId('Ex-火花', ['Ex-火花'])).toBe('Ex-火花1');
+  });
+
+  it('改名前的舊名可以建立新卡：id 與名稱不同仍可匯入', () => {
+    const first = { ...newCard, id: '改名前的名稱', name: '改名前的名稱' };
+    const firstUid = nextCardUid(cardTable, 'move', []);
+    const renamed = applyDiff(cardTable, JSON.parse(JSON.stringify(diffOf({ additions: [{ uid: firstUid, card: first }] })))).table;
+    const rename = { uid: firstUid, field: 'name' as const, base: first.name, value: '改名後的名稱' };
+    const afterRename = applyDiff(renamed, makeDiff(renamed, { ...emptyDraft(), edits: [rename] }, '0.63.1')).table;
+    const takenIds = [...readTableCards(afterRename), ...(afterRename.removedCards ?? [])].map(({ id }) => id);
+    const second = { ...newCard, id: uniqueRecordId('改名前的名稱', takenIds), name: '改名前的名稱' };
+    expect(second.id).toBe('改名前的名稱1');
+    const secondUid = nextCardUid(afterRename, 'move', []);
+    const { table } = applyDiff(afterRename, JSON.parse(JSON.stringify(makeDiff(afterRename, { ...emptyDraft(), additions: [{ uid: secondUid, card: second }] }, '0.63.1'))));
+    const cards = readTableCards(table);
+    expect(cards.find(({ id }) => id === first.id)?.name).toBe('改名後的名稱');
+    expect(cards.find(({ id }) => id === second.id)?.name).toBe('改名前的名稱');
+  });
+});
 
 describe('卡表草稿', () => {
   it.each(['text', 'awakenText'] as const)('基準角色可獨立匯出、重新載入與匯入 %s', (field) => {

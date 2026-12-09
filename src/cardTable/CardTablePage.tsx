@@ -5,7 +5,7 @@ import { cardTable } from '../data/cardTableData';
 import {
   addedCharacterFields, blankMoveAdditions, cardFields, cardValue, characterFields, classes, emptyDraft, equalValue, exFields,
   fieldLabels, isFieldValue, keywordFields, kinds, makeDiff,
-  orderOf, previewCard, slots, sortByOrder,
+  orderOf, previewCard, slots, sortByOrder, uniqueRecordId,
   type Draft, type Edit, type Field, type OrderList,
 } from '../data/cardTableDraft';
 import { isExCardId } from '../data/exCards';
@@ -29,6 +29,7 @@ const ReadOnlyContext = createContext(false);
 const noDraft = emptyDraft();
 const tabs = ['卡片', '角色', '關鍵字', 'Ex 卡'] as const;
 const uidById = new Map(Object.entries(cardTable.uids).map(([uid, id]) => [uid[0] + ':' + id, uid]));
+const characterUids = new Map(Object.entries(cardTable.uids).filter(([uid]) => uid[0] === 'C').map(([uid, id]) => [id, uid]));
 const cardUids = new Map(Object.entries(cardTable.uids).filter(([uid]) => /^[AEBX]/.test(uid)).map(([uid, id]) => [id, uid]));
 const numberFields: Field[] = ['atk', 'def', 'combo', 'expReq', 'duration', 'hp'];
 const filterFields: Field[] = ['kind', 'cls', 'traits', 'slot', 'group', 'combo'];
@@ -375,15 +376,24 @@ export function CardTablePage() {
   function addRecord(event: FormEvent) {
     event.preventDefault();
     const id = name.trim();
+    // 名稱只和「目前的名稱」比對（含草稿中已改的名稱），改名前的舊名可以再使用；內部 id 撞名時自動加尾碼
+    const renamed = (uid: string | undefined, current: string) => draft.edits.find((edit) => edit.uid === uid && edit.field === 'name')?.value ?? current;
     if (isCharacter) {
-      if (!isFieldValue('name', id, 'C')
-        || [...ALL_CHARACTERS, ...TUTORIAL_CHARACTERS, ...(cardTable.removedCharacters ?? [])].some((character) => character.id === id || character.name === id)
-        || draft.additions.some((entry) => 'character' in entry && (entry.character.id === id || entry.character.name === id))) {
+      const names = new Set<string>([
+        ...ALL_CHARACTERS.map((character) => renamed(characterUids.get(character.id), character.name) as string),
+        ...TUTORIAL_CHARACTERS.map((character) => character.name),
+        ...draft.additions.flatMap((entry) => 'character' in entry ? [entry.character.name] : []),
+      ]);
+      if (!isFieldValue('name', id, 'C') || names.has(id)) {
         setMessage('請輸入有效且未使用的角色名稱。');
         return;
       }
+      const characterId = uniqueRecordId(id, [
+        ...ALL_CHARACTERS, ...TUTORIAL_CHARACTERS, ...(cardTable.removedCharacters ?? []),
+        ...draft.additions.flatMap((entry) => 'character' in entry ? [entry.character] : []),
+      ].map((character) => character.id));
       const uid = temporaryUid('C');
-      const character: CharacterData = { ...newCharacter, id, name: id, pending: true };
+      const character: CharacterData = { ...newCharacter, id: characterId, name: id, pending: true };
       addToDraft({ uid, character });
       setNewCharacter(blankCharacter);
       setName('');
@@ -393,16 +403,23 @@ export function CardTablePage() {
     }
     const isKeyword = tab === '關鍵字';
     const prefix = isEx ? 'X' : isKeyword ? 'K' : '';
+    const cardNames = new Set<string>([
+      ...ALL_CARDS.map((card) => renamed(cardUids.get(card.id), card.name) as string),
+      ...draft.additions.flatMap((entry) => 'card' in entry ? [entry.card.name] : []),
+    ]);
     if (!isFieldValue('name', id, prefix) || (isKeyword
       ? cardTable.keywords.some((keyword) => keyword.name === id) || draft.additions.some((entry) => 'keyword' in entry && entry.keyword.name === id)
-      : ALL_CARDS.some((card) => card.id === id) || cardTable.removedCards?.some((card) => card.id === id)
-        || draft.additions.some((entry) => 'card' in entry && entry.card.id === id))) {
+      : cardNames.has(id))) {
       setMessage(isKeyword ? '請輸入有效且未使用的關鍵字名稱。' : isEx ? '請輸入未使用且以 Ex- 開頭的卡名。' : '請輸入有效且未使用的卡名。');
       return;
     }
+    const cardId = isKeyword ? id : uniqueRecordId(id, [
+      ...ALL_CARDS.map((card) => card.id), ...(cardTable.removedCards ?? []).map((card) => card.id),
+      ...draft.additions.flatMap((entry) => 'card' in entry ? [entry.card.id] : []),
+    ]);
     const uid = temporaryUid(prefix || { move: 'A', equip: 'E', buff: 'B' }[kind]);
     const recordKind = isEx ? exKind : kind;
-    const card: CardData = { ...(isEx ? newExCard : newCard), id, name: id, kind: recordKind, cls: isEx ? '共用' : newCardClass };
+    const card: CardData = { ...(isEx ? newExCard : newCard), id: cardId, name: id, kind: recordKind, cls: isEx ? '共用' : newCardClass };
     const addition = isKeyword ? { uid, keyword: { ...newKeyword, name: id } } : {
       uid, card,
     };
