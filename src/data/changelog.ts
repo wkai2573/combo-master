@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.97.1',
+    date: '2026-12-10',
+    items: [
+      { type: 'change', text: '調整「餘燼」與「餘燼之怒」的卡圖，換上柔和的彩色火焰與背景。' },
+    ],
+  },
+  {
     version: '0.97.0',
     date: '2026-12-09',
     items: [
