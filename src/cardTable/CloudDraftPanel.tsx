@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { cardTable } from '../data/cardTableData';
 import { fieldLabels, orderLists, parseDiff, realignDraft, type Draft, type Field, type OrderList } from '../data/cardTableDraft';
 import type { Choice, DraftConflict } from '../data/cardTableSync';
-import { displayDraftUid, type DraftSummaryItem, type DraftSummaryTab } from './draftSummary';
-import { changeDescription, editorLogin, localDraftSummary, publicCardTable, useCardCloud } from './useCardCloud';
+import type { DraftSummaryItem, DraftSummaryTab } from './draftEditing';
+import { changeDescription, displayDraftUid, editorLogin, localDraftSummary, publicCardTable, useCardCloud } from './useCardCloud';
 
 type Cloud = ReturnType<typeof useCardCloud>;
 const canApply = (change: DraftConflict) => !!change.mine && typeof change.mine === 'object' && 'field' in change.mine;

@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.98.3',
+    date: '2026-12-11',
+    items: [
+      { type: 'fix', text: '卡表共編刪除草稿卡時，也會清除舊版新增卡清單中的排序紀錄。' },
+    ],
+  },
+  {
     version: '0.98.2',
     date: '2026-12-11',
     items: [

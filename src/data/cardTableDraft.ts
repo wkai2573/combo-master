@@ -27,7 +27,7 @@ export const emptyDraft = (): Draft => ({ edits: [], additions: [], deletions: [
 export const equalValue = (a: Value, b: Value): boolean => JSON.stringify(a) === JSON.stringify(b);
 type RecordData = CardData | ReturnType<typeof readTableCharacters>[number] | Keyword;
 export const cardValue = (card: RecordData, field: Field): Value => (card as Partial<Record<Field, Value>>)[field] ?? null;
-const prefixes = { move: 'A', equip: 'E', buff: 'B' } as const;
+export const cardUidPrefixes = { move: 'A', equip: 'E', buff: 'B' } as const;
 const cardUid = /^[AEB][1-9]\d*$/;
 const uidPattern = /^[ABECKX][1-9]\d*$/;
 export const cardFields = ['name', 'kind', 'cls', 'traits', 'atk', 'def', 'combo', 'expReq', 'slot', 'duration', 'text'] as const;
@@ -66,7 +66,7 @@ export function uniqueRecordId(name: string, taken: Iterable<string>): string {
 }
 
 export function nextCardUid(table: CardTableData, kind: CardKind, previous: string[]): string {
-  return nextUid(table, prefixes[kind], previous);
+  return nextUid(table, cardUidPrefixes[kind], previous);
 }
 
 export function nextUid(table: CardTableData, prefix: UidPrefix, previous: string[]): string {

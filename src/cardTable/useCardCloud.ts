@@ -10,6 +10,7 @@ export const publicCardTable = 'https://game.tempura.page/combo-master/cardTable
 /** 共編服務的網址。隨遊戲部署的公開卡表在別的網域，「登入共編」要連到這裡。這是公開網址，不是機密 */
 export const editorOrigin = 'https://combo-master-card-editor.combo-master-tcg.workers.dev';
 export const publicEditorLogin = editorOrigin + editorLogin;
+export const displayDraftUid = (uid: string) => Number(uid?.slice(1)) >= temporaryNumber ? '待領號' : uid;
 const millisecondsBetweenReads = 4000;
 const saveDelay = 650;
 
