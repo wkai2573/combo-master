@@ -28,14 +28,16 @@ describe('教學課程的完成紀錄', () => {
     expect(doneLessons([1, 2, 3], s)).toEqual(new Set([2]));
   });
 
-  it('原有課程後移後仍保有完成紀錄，新第 2 課須另行完成', () => {
+  it('重排時原有的完成紀錄跟著各課移動', () => {
     const s = memory({
       'lianji.tutorial.done.1': '1', 'lianji.tutorial.done.2': '1', 'lianji.tutorial.done.stunt': '1', 'lianji.tutorial.done.10': '1',
+      'lianji.tutorial.done.12': '1', 'lianji.tutorial.done.13': '1',
     });
     const courseNumbers = [1, 2, 3, 4, 5, 12, 13];
-    expect(doneLessons(courseNumbers, s)).toEqual(new Set([1, 5, 13]));
+    expect(doneLessons(courseNumbers, s)).toEqual(new Set([1, 3, 4, 5, 13]));
     setLessonDone(2, s);
-    expect(doneLessons(courseNumbers, s)).toEqual(new Set([1, 2, 5, 13]));
+    expect(s.getItem('lianji.tutorial.done.14')).toBe('1');
+    expect(doneLessons(courseNumbers, s)).toEqual(new Set([1, 2, 3, 4, 5, 13]));
   });
 
   it('舊版的單一完成旗標作廢：不影響新紀錄', () => {

@@ -3,7 +3,7 @@ import { cardTable } from '../src/data/cardTableData';
 import { TutorialSession } from '../src/net/session';
 import { getLesson } from '../src/tutorial/lessons';
 import { gatePrompt } from '../src/tutorial/gate';
-import { act, driveToEnd } from './tutorialDrive';
+import { act } from './tutorialDrive';
 
 describe('引導出招', () => {
   it('第 1 課只接受指定招式，對手收招的影格先於追加出招提示', () => {
@@ -32,19 +32,25 @@ describe('引導出招', () => {
     expect(() => new TutorialSession(undefined, { ...lesson, chapter })).toThrow('教學腳本');
   });
 
-  it('第 4 課實際改變範圍，第二回合的後攻先收招會略過追擊', () => {
-    const s = new TutorialSession(undefined, getLesson(4));
-    const batches = new Map<number, ReturnType<typeof s.getState>['batch']['frames']>();
-    const collect = () => batches.set(s.getState().batch.id, s.getState().batch.frames);
-    collect();
-    s.subscribe(collect);
-    const texts = driveToEnd(s);
-    expect(texts).toEqual(expect.arrayContaining([
-      expect.stringContaining('2～8'), expect.stringContaining('6～8'), expect.stringContaining('略過追擊'),
-    ]));
-    const roundTwo = [...batches.values()].flat().filter((f) => f.view.turn === 2);
-    expect(roundTwo.some((f) => f.fx.type === 'calc')).toBe(true);
-    expect(roundTwo.some((f) => f.fx.type === 'flip')).toBe(false);
-    expect(s.getState().tutorial?.ending?.next).toMatchObject({ no: 5 });
+  it('第 2 課用同一張牌示範範圍縮小，停在玩家自動收招', () => {
+    const s = new TutorialSession(undefined, getLesson(2));
+    const example = cardTable.uids.A13;
+    act(s);
+    expect(s.getState().tutorial?.text).toContain('2～8，兩端都算');
+    act(s);
+    const exampleHighlight = { kind: 'hand-card', cardId: example, parts: ['combo'] };
+    expect(s.getState().tutorial?.highlight).toContainEqual(exampleHighlight);
+    act(s);
+    expect(s.getState().view?.prompt?.options.map((o) => o.cardId)).toContain(example);
+
+    act(s);
+    const narrowed = s.getState();
+    expect(narrowed.tutorial?.text).toContain('範圍縮到 6～8');
+    expect(narrowed.tutorial?.highlight).toContainEqual(exampleHighlight);
+    expect(narrowed.view?.players[0].hand.map((c) => c.id)).toEqual([example]);
+    expect(narrowed.batch.frames.at(-1)?.fx).toMatchObject({ type: 'pass', player: 0 });
+    act(s);
+    expect(s.getState().batch).toBe(narrowed.batch);
+    expect(s.getState().tutorial?.ending?.next).toMatchObject({ no: 3 });
   });
 });

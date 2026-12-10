@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.98.1',
+    date: '2026-12-11',
+    items: [
+      { type: 'change', text: '第 2 課先教出招範圍，示範同一張招式怎麼從可出變成不可出。追擊與完整回合依序移到第 3、4 課。' },
+    ],
+  },
+  {
     version: '0.98.0',
     date: '2026-12-10',
     items: [

@@ -126,7 +126,6 @@ export function matchesFrame(m: FrameMatch, frame: Frame, me: PlayerId): boolean
  * - explain：顯示文字與高亮目標，等玩家點畫面。接在停在影格後面時，畫面維持停住的那一格
  * - opponent-play：對手照腳本回應目前的提示，打出指定的牌
  * - opponent-skip：對手略過目前可略過的提示，也就是不爆發
- * - opponent-pass：對手在反擊步驟收招
  * - auto-play、auto-skip：重放玩家的指定出牌或略過
  * - play：顯示文字，要求玩家選擇手牌中指定的牌（這張牌會高亮），其他選擇與略過都被拒絕
  * - choose：顯示文字，要求玩家選擇提示裡指定的按鈕選項，像是確認發動，其他選擇、不發動與略過都被拒絕
@@ -136,7 +135,6 @@ export function matchesFrame(m: FrameMatch, frame: Frame, me: PlayerId): boolean
 export type TutorialStep =
   | { kind: 'explain'; text: TutorialText; highlight?: HighlightTarget[]; hideSpotlight?: boolean }
   | { kind: 'opponent-play'; card: string }
-  | { kind: 'opponent-pass' }
   | { kind: 'opponent-skip' }
   | { kind: 'auto-play'; card: string }
   | { kind: 'auto-skip' }

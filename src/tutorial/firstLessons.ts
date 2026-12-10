@@ -1,6 +1,6 @@
 import { getCard } from '../data/cards';
 import { meOf, mine } from './kit';
-import { comboRange, fxOf, NEXT, repeat, type TextContext, type TutorialChapter, type TutorialStep } from './script';
+import { comboRange, fxOf, NEXT, repeat, type TextContext, type TutorialChapter } from './script';
 
 const playInstruction = '\n點擊框起的手牌，或拖曳至戰鬥區。';
 const opening = '黑桃8';
@@ -92,7 +92,7 @@ export const PURSUIT_BASICS: TutorialChapter = {
     { kind: 'opponent-play', card: enemy },
     {
       kind: 'play', card: reply,
-      text: `上次我們看到了追擊失敗。這次看看怎樣才會成功。先出這張招式。${playInstruction}`,
+      text: `出招時會看連擊值的範圍，追擊翻牌也會用到這個範圍。先出這張招式。${playInstruction}`,
       highlight: [{ kind: 'top-combos' }],
     },
     {
@@ -182,57 +182,42 @@ export const FULL_TURN: TutorialChapter = {
   ],
 };
 
-const showRange: TutorialStep = {
-  kind: 'explain',
-  text: (ctx) => {
-    const [lo, hi] = comboRange(ctx.view)!;
-    return `普通出招的範圍看雙方招式卡疊的頂牌。現在能打出 ${lo}～${hi}，包含兩端。${NEXT}`;
-  },
-  highlight: [{ kind: 'top-combos' }],
-};
+const rangeExample = '紅心4';
 
 export const RANGE_COMBAT: TutorialChapter = {
   characters: ['見習生', '教官'],
   first: 1,
   startPhase: '先手',
-  hands: [[defend, attack, '梅花9'], [opening, '黑桃9']],
-  decks: [[...repeat('方塊6', 4), ...repeat('梅花7', 14)], repeat('梅花7', 18)],
+  hands: [[defend, rangeExample, attack], [opening, '黑桃9']],
+  decks: [repeat('方塊6', 18), repeat('梅花7', 18)],
   steps: [
     { kind: 'opponent-play', card: opening },
     { kind: 'play', card: defend, text: `你的招式卡疊還是空的，所有連擊值都在範圍內。先打一張招式。${playInstruction}` },
     {
       kind: 'at-frame', match: { fx: 'pass', player: 'opp' },
-      text: `對手收招了。手上沒有合法招式時，就會自動收招。${NEXT}`,
-      highlight: [{ kind: 'pass-text', owner: 'opp' }],
+      text: (ctx) => {
+        const [lo, hi] = comboRange(ctx.view)!;
+        return `雙方都有招式了。看兩邊招式卡疊頂牌的連擊值，現在的範圍是 ${lo}～${hi}，兩端都算。${NEXT}`;
+      },
+      highlight: [{ kind: 'top-combos' }],
     },
-    showRange,
-    { kind: 'play', card: attack, text: `對手收招後，你還能出招。試試把這張招式打上去。${playInstruction}` },
+    {
+      kind: 'explain',
+      text: `手上這張招式的連擊值是 ${getCard(rangeExample).combo}，現在還在範圍內。對手已經收招，你還能繼續出招。${NEXT}`,
+      highlight: [{ kind: 'hand-card', cardId: rangeExample, parts: ['combo'] }, { kind: 'pass-text', owner: 'opp' }],
+    },
+    {
+      kind: 'play', card: attack,
+      text: `先出連擊值 ${getCard(attack).combo} 的招式，看看頂牌改變後，出招範圍怎麼變。${playInstruction}`,
+      highlight: [{ kind: 'hand-card', cardId: attack, parts: ['combo'] }],
+    },
     {
       kind: 'at-frame', match: { fx: 'pass', player: 'me' },
       text: (ctx) => {
         const [lo, hi] = comboRange(ctx.view)!;
-        return `範圍縮到 ${lo}～${hi}。連擊值 ${getCard('梅花9').combo} 超出範圍，你也自動收招了。${NEXT}`;
+        return `範圍縮到 ${lo}～${hi}。剛才那張連擊值 ${getCard(rangeExample).combo} 的招式超出範圍了。手上沒有合法招式，你就會自動收招。${NEXT}`;
       },
-      highlight: [{ kind: 'top-combos' }, { kind: 'hand-card', cardId: '梅花9', parts: ['combo'] }],
-    },
-    {
-      kind: 'at-frame', match: { fx: 'turn-end' },
-      text: `接著換你先攻。看看後攻方第一次反擊就收招時，會發生什麼事。${NEXT}`,
-      highlight: [{ kind: 'initiative' }],
-    },
-    { kind: 'auto-skip' },
-    { kind: 'opponent-skip' },
-    { kind: 'play', card: '梅花9', text: `先攻方先出一張招式。${playInstruction}` },
-    { kind: 'opponent-pass' },
-    {
-      kind: 'at-frame', match: { fx: 'pass', player: 'opp' },
-      text: `後攻方第一次反擊就收招，通常會直接計算傷害。這一次你只有先手打出的那張招式。${NEXT}`,
-      highlight: [{ kind: 'pass-text', owner: 'opp' }, { kind: 'combat-side', owner: 'me' }],
-    },
-    {
-      kind: 'at-frame', match: { fx: 'calc' },
-      text: `畫面直接來到傷害計算，略過追擊。${NEXT}`,
-      highlight: [{ kind: 'phase', phase: '傷害' }],
+      highlight: [{ kind: 'top-combos' }, { kind: 'hand-card', cardId: rangeExample, parts: ['combo'] }, { kind: 'pass-text', owner: 'me' }],
     },
   ],
 };

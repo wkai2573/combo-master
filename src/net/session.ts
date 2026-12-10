@@ -347,12 +347,12 @@ export class TutorialSession extends Base {
     let stop: Frame | null = null;
     for (;;) {
       const step = this.chapter.steps[this.step];
-      if (step?.kind === 'opponent-play' || step?.kind === 'opponent-pass' || step?.kind === 'opponent-skip'
+      if (step?.kind === 'opponent-play' || step?.kind === 'opponent-skip'
           || step?.kind === 'auto-play' || step?.kind === 'auto-skip') {
         const player = step.kind === 'auto-play' || step.kind === 'auto-skip' ? 0 : 1;
         const pending = this.match.pending;
-        const option = pending?.options.find((o) => 'card' in step ? o.cardId === step.card : o.key === 'pass');
-        const skip = step.kind === 'opponent-skip' || step.kind === 'auto-skip';
+        const option = 'card' in step ? pending?.options.find((o) => o.cardId === step.card) : undefined;
+        const skip = !('card' in step);
         if (pending?.player !== player || (skip ? pending.min > 0 : !option)) {
           throw new Error(`教學腳本的第 ${this.step + 1} 步：無法執行指定操作`);
         }
