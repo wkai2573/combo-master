@@ -71,7 +71,15 @@ describe('攻防、追擊與接續回合', () => {
     pursuit.advance();
     const success = pursuit.getState();
     expect(success.batch.frames.at(-1)?.fx).toMatchObject({ type: 'flipResult', player: 0, ok: true });
-    expect(success.view!.players[0].pursuit.map((card) => card.id)).toEqual([cardTable.uids.A1]);
+    expect(success.view!.players[0].pursuit.map((card) => card.id)).toEqual([cardTable.uids.A9]);
+    expect(failure.view!.players[0]).toMatchObject({ atk: 5, def: 2 });
+    expect(success.view!.players[0]).toMatchObject({ atk: 10, def: 2 });
+    pursuit.advance();
+    const lesson = pursuit.getState().tutorial!;
+    expect(lesson.text).toContain('總攻擊從 5 增加到 10');
+    expect(lesson.text).toContain('防禦力是 2，總防禦仍是 2');
+    expect(lesson.highlight).toContainEqual({ kind: 'pursuit-card', owner: 'me', parts: ['atk', 'def'] });
+    expect(lesson.highlight).toContainEqual({ kind: 'total', stat: 'def', owner: 'me' });
     driveToEnd(pursuit);
     expect(pursuit.getState().tutorial!.ending?.next).toMatchObject({ no: 4 });
     expect(view(pursuit).winner).toBeNull();
@@ -80,15 +88,15 @@ describe('攻防、追擊與接續回合', () => {
     const fullTurn = new TutorialSession(undefined, getLesson(4));
     expect(fullTurn.getState().batch.frames.map((f) => f.fx.type)).toEqual(['calc']);
     expect(view(fullTurn).players).toEqual(success.view!.players);
-    expect(view(fullTurn).players.map((p) => p.deckCount)).toEqual([10, 14]);
+    expect(view(fullTurn).players.map((p) => p.deckCount)).toEqual([10, 13]);
 
     fullTurn.advance();
-    expect(fullTurn.getState().batch.frames.at(-1)?.fx).toMatchObject({ type: 'damage', dmg: [2, 7] });
+    expect(fullTurn.getState().batch.frames.at(-1)?.fx).toMatchObject({ type: 'damage', dmg: [2, 6] });
     expect(view(fullTurn).players.map((p) => p.deckCount)).toEqual([8, 7]);
     fullTurn.advance();
     fullTurn.advance();
     expect(fullTurn.getState().batch.frames.at(-1)?.fx).toMatchObject({ type: 'return', count: [2, 1] });
-    expect(view(fullTurn).players[0].exp.map((c) => c.id)).toEqual(['A19', 'A23', 'A1'].map((id) => cardTable.uids[id]));
+    expect(view(fullTurn).players[0].exp.map((c) => c.id)).toEqual(['A19', 'A23', 'A9'].map((id) => cardTable.uids[id]));
   });
 
   it('重來本課會清掉停點、回到開場，未完成的課維持未完成', () => {

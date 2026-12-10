@@ -65,7 +65,7 @@ export const CORE_COMBAT: TutorialChapter = {
 
 const reply = '梅花5';
 const enemy = '梅花6';
-const pursuit = '黑桃1';
+const pursuit = '黑桃9';
 const burst = '黑桃2';
 const equipment = '招財貓';
 
@@ -73,8 +73,11 @@ const pursuitSetup = {
   characters: ['見習生', '教官'],
   first: 1,
   startPhase: '先手',
-  hands: [[reply, pursuit, '紅心8', equipment], [enemy, opening]],
-  decks: [[pursuit, pursuit, pursuit, burst, reply, '木棍', ...repeat(burst, 5)], [...repeat(enemy, 8), '木棍', ...repeat(enemy, 6)]],
+  hands: [[reply, '黑桃1', '紅心8', equipment], [enemy, opening]],
+  decks: [
+    [pursuit, '黑桃1', '黑桃1', burst, reply, '木棍', ...repeat(burst, 5)],
+    [...repeat(enemy, 7), '木棍', ...repeat(enemy, 6)],
+  ],
   zones: [{ exp: ['梅花1'] }, {}],
 } satisfies Omit<TutorialChapter, 'steps'>;
 
@@ -115,8 +118,16 @@ export const PURSUIT_BASICS: TutorialChapter = {
     },
     {
       kind: 'explain', hideSpotlight: true,
-      text: `追擊卡通常只加攻擊。下一課就用這個局面，看看多出的攻擊能打多少傷害。${NEXT}`,
-      highlight: [{ kind: 'pursuit-card', owner: 'me', parts: ['atk'] }, { kind: 'total', stat: 'atk', owner: 'me' }],
+      text: (ctx) => {
+        const { atk, def } = mine(ctx);
+        const card = getCard(pursuit);
+        return `這張追擊卡的攻擊力是 ${card.atk}，總攻擊從 ${atk - card.atk} 增加到 ${atk}。\n它的防禦力是 ${card.def}，總防禦仍是 ${def}。\n下一課會用這個局面計算傷害。${NEXT}`;
+      },
+      highlight: [
+        { kind: 'pursuit-card', owner: 'me', parts: ['atk', 'def'] },
+        { kind: 'total', stat: 'atk', owner: 'me' },
+        { kind: 'total', stat: 'def', owner: 'me' },
+      ],
     },
   ],
 };

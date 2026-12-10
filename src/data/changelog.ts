@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.98.2',
+    date: '2026-12-11',
+    items: [
+      { type: 'fix', text: '追擊教學改用有防禦力的招式，讓玩家看出追擊後總攻擊提高、總防禦維持原值。' },
+    ],
+  },
+  {
     version: '0.98.1',
     date: '2026-12-11',
     items: [
