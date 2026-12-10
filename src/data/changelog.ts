@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.97.2',
+    date: '2026-12-10',
+    items: [
+      { type: 'change', text: '調整「餘燼」與「餘燼之怒」的人物造型，讓髮型、服裝和肢體比例與其他劍士卡一致。' },
+    ],
+  },
+  {
     version: '0.97.1',
     date: '2026-12-10',
     items: [
