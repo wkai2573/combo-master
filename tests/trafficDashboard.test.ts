@@ -74,8 +74,8 @@ describe('流量儀表板：教學', () => {
     [...(page.match(new RegExp(`<tr><td>${label}</td>((?:<td class="num">[^<]*</td>){${count}})`))?.[1].matchAll(/>([^<]+)</g) ?? [])].map((m) => m[1]);
 
   it('教學每一課一列：開始數、完成數、完成率', () => {
-    expect(cells('第 1 課', 3)).toEqual(['2', '1', '50%']);
-    expect(cells('第 2 課', 3)).toEqual(['1', '0', '0%']);
+    expect(cells('第 1 課 攻防與勝負', 3)).toEqual(['2', '1', '50%']);
+    expect(cells('第 5 課 破格容量與特技', 3)).toEqual(['1', '0', '0%']);
   });
 
   it('依對戰類型的表沒有教學，對電腦那一列不含教學', () => {

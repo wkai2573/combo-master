@@ -270,9 +270,9 @@ export class TutorialSession extends Base {
     return 'tutorial';
   }
   protected get playLesson(): number {
-    return this.lesson.no;
+    return this.lesson.id;
   }
-  // 教學不一定打出勝負（第 2 課起在關鍵教學點就結束）：走到結束畫面就算完成
+  // 教學在指定段落結束，或達成自由操作的勝利目標後才算完成。
   protected playFinished(): boolean {
     return this.completed;
   }
@@ -292,6 +292,8 @@ export class TutorialSession extends Base {
   /** 下一次交給畫面的是重來後的第一批：畫面上沒播完的舊影格作廢 */
   private fresh = false;
   private chapter: TutorialChapter;
+  /** 重試時重放進入自由操作前的輸入，包含玩家原本選的牌。 */
+  private guidedInputs: { player: PlayerId; keys: string[] }[] = [];
 
   constructor(reporter: RecordReporter = defaultRecordReporter(), readonly lesson: TutorialLesson = LESSONS[0]) {
     super(reporter);
@@ -299,12 +301,17 @@ export class TutorialSession extends Base {
     this.begin();
   }
 
+  private createMatch() {
+    const { decks, setup } = chapterSetup(this.chapter);
+    return new Match(decks, setup);
+  }
+
   /** 照這一課的章節開一場新的對局，腳本回到第一步 */
   private begin() {
-    const { decks, setup } = chapterSetup(this.chapter);
-    this.match = new Match(decks, setup);
+    this.match = this.createMatch();
     this.step = 0;
     this.completed = false;
+    this.guidedInputs = [];
     this.held = [];
     this.shownLive = false;
     this.pauseFrame = null;
@@ -340,14 +347,16 @@ export class TutorialSession extends Base {
     let stop: Frame | null = null;
     for (;;) {
       const step = this.chapter.steps[this.step];
-      if (step?.kind === 'opponent-play') {
-        this.opponentPlay(step.card);
-        this.step++;
-        this.pauseFrame = null;
-        continue;
-      }
-      if (step?.kind === 'opponent-skip') {
-        this.opponentSkip();
+      if (step?.kind === 'opponent-play' || step?.kind === 'opponent-pass' || step?.kind === 'opponent-skip'
+          || step?.kind === 'auto-play' || step?.kind === 'auto-skip') {
+        const player = step.kind === 'auto-play' || step.kind === 'auto-skip' ? 0 : 1;
+        const pending = this.match.pending;
+        const option = pending?.options.find((o) => 'card' in step ? o.cardId === step.card : o.key === 'pass');
+        const skip = step.kind === 'opponent-skip' || step.kind === 'auto-skip';
+        if (pending?.player !== player || (skip ? pending.min > 0 : !option)) {
+          throw new Error(`教學腳本的第 ${this.step + 1} 步：無法執行指定操作`);
+        }
+        this.take(this.submitGuided(player, skip ? [] : [option!.key]));
         this.step++;
         this.pauseFrame = null;
         continue;
@@ -355,7 +364,8 @@ export class TutorialSession extends Base {
       if (step?.kind === 'at-frame') {
         const at = this.held.findIndex((f) => matchesFrame(step.match, f, this.me));
         if (at < 0) throw new Error(`教學腳本的第 ${this.step + 1} 步：找不到要停的影格`);
-        sent.push(...this.held.splice(0, at + 1));
+        const frames = this.held.splice(0, at + 1);
+        sent.push(...(step.skipEarlier ? frames.slice(-1) : frames));
         stop = sent[sent.length - 1];
         this.pauseFrame = stop;
         break;
@@ -375,7 +385,8 @@ export class TutorialSession extends Base {
       break;
     }
     // 走到結束畫面才算完成；中途離開不寫
-    if (!this.chapter.steps[this.step] && !this.completed) {
+    const step = this.chapter.steps[this.step];
+    if ((!step || (step.kind === 'free-play' && this.live.view.winner === this.me)) && !this.completed) {
       this.completed = true;
       setLessonDone(this.lesson.no);
     }
@@ -385,16 +396,23 @@ export class TutorialSession extends Base {
   /** stop 是畫面要停住的那一格（null 表示回到引擎目前的桌面） */
   private publish(sent: Frame[], stop: Frame | null) {
     const frameChanged = stop !== null && sent.length > 0;
-    if (!frameChanged && (stop !== null || this.shownLive)) {
+    if (!this.fresh && !frameChanged && (stop !== null || this.shownLive)) {
       // 畫面上的桌面沒有變：維持停住的那一格，或本來就是目前的桌面
       this.set({ tutorial: this.progress(this.s.view!, stop), message: '' });
       return;
     }
+    const step = this.chapter.steps[this.step];
+    const hideHand = step?.kind === 'at-frame' && step.hideHand;
+    const withoutHand = (view: GameView): GameView => ({ ...view, players: [{ ...view.players[0], hand: [] }, view.players[1]] });
     const view = stop ? this.pausedView(stop) : this.live.view;
     this.shownLive = stop === null;
     const fresh = this.fresh;
     this.fresh = false;
-    this.show({ ...this.live, view, frames: sent }, stop === null && this.match.over, { tutorial: this.progress(view, stop) }, stop !== null, fresh);
+    this.show({
+      ...this.live,
+      view: hideHand ? withoutHand(view) : view,
+      frames: hideHand ? sent.map((f) => ({ ...f, view: withoutHand(f.view) })) : sent,
+    }, stop === null && this.match.over, { tutorial: this.progress(view, stop) }, stop !== null, fresh);
   }
 
   /** 停在某一格時的桌面：那一格的桌面，紀錄只到當時，沒有提示 */
@@ -402,40 +420,75 @@ export class TutorialSession extends Base {
     return { ...frame.view, log: this.live.view.log.slice(0, frame.logLen), prompt: null, waitingFor: null };
   }
 
-  private opponentPlay(card: string) {
-    const pending = this.match.pending;
-    const opt = pending?.player === 1 ? pending.options.find((o) => o.cardId === card) : undefined;
-    if (!opt) throw new Error(`教學腳本的第 ${this.step + 1} 步：對手現在不能打出【${card}】`);
-    const r = this.match.submit(1, [opt.key]);
+  private submitGuided(player: PlayerId, keys: string[]) {
+    const r = this.match.submit(player, keys);
     if (r.error) throw new Error(`教學腳本的第 ${this.step + 1} 步：${r.error}`);
-    this.take(r.update);
+    this.guidedInputs.push({ player, keys: [...keys] });
+    return r.update;
   }
 
-  /** 對手略過目前的提示：只有可以不選的提示才行 */
-  private opponentSkip() {
-    const pending = this.match.pending;
-    if (pending?.player !== 1 || pending.min > 0) throw new Error(`教學腳本的第 ${this.step + 1} 步：對手現在不能略過提示`);
-    const r = this.match.submit(1, []);
-    if (r.error) throw new Error(`教學腳本的第 ${this.step + 1} 步：${r.error}`);
+  private retryFreePlay() {
+    const match = this.createMatch();
+    for (const { player, keys } of this.guidedInputs) {
+      const r = match.submit(player, keys);
+      if (r.error) throw new Error(`無法回到教學的出招步驟：${r.error}`);
+    }
+    this.match = match;
+    this.held = [];
+    this.fresh = true;
+    this.take(match.flush());
+    this.held = [];
+    this.proceed();
+  }
+
+  /** 教官每回合優先回應指定的招式，出過後收招，使同一個選擇每次重試都可得到相同結果。 */
+  private playFreely(keys: string[], opponentCard: string) {
+    const r = this.match.submit(this.me, keys);
+    if (r.error) {
+      this.set({ message: r.error });
+      return;
+    }
     this.take(r.update);
+    for (let pending = this.match.pending; pending?.player === 1; pending = this.match.pending) {
+      const foe = this.live.view.players[1];
+      const reply = pending.dropZone === 'moves' && foe.moves.length === 0
+        ? pending.options.find((o) => o.cardId === opponentCard)
+        : undefined;
+      const pass = pending.options.find((o) => o.key === 'pass');
+      const selected = reply ? [reply.key] : pass ? [pass.key] : pending.options.slice(0, pending.min).map((o) => o.key);
+      const next = this.match.submit(1, selected);
+      if (next.error) throw new Error(`教學對手的操作不合法：${next.error}`);
+      this.take(next.update);
+    }
+    this.proceed();
   }
 
   private progress(view: GameView, frame: Frame | null): TutorialProgress {
     const step = this.chapter.steps[this.step];
-    if (!step) return { text: '', highlight: [], awaiting: null, finished: true, ending: this.ending() };
+    if (this.completed) return { text: '', highlight: [], awaiting: null, finished: true, ending: this.ending() };
+    if (step?.kind === 'free-play') {
+      if (this.match.over) return { text: '', highlight: [], awaiting: null, finished: false, ending: null, retry: true };
+      return { text: step.goal, highlight: [], awaiting: 'free', finished: false, ending: null };
+    }
+    if (!step) throw new Error('教學缺少完成狀態');
     const ctx = { view, frame: frame ?? undefined };
     if (step.kind === 'explain' || step.kind === 'at-frame') {
-      return { text: resolveText(step.text, ctx), highlight: step.highlight ?? [], awaiting: 'click', finished: false, ending: null };
+      return {
+        text: resolveText(step.text, ctx), highlight: step.highlight ?? [], awaiting: 'click', finished: false, ending: null,
+        ...(step.kind === 'explain' && step.hideSpotlight && { hideSpotlight: true }),
+      };
     }
     if (step.kind === 'play') {
       return {
-        text: resolveText(step.text, ctx), highlight: [{ kind: 'hand-card', cardId: step.card }], awaiting: { play: step.card },
+        text: resolveText(step.text, ctx), highlight: [{ kind: 'hand-card', cardId: step.card }, ...(step.highlight ?? [])], awaiting: { play: step.card },
         finished: false, ending: null,
       };
     }
     if (step.kind === 'choose') {
       return {
-        text: resolveText(step.text, ctx), highlight: step.highlight ?? [], awaiting: { choose: step.key },
+        text: resolveText(step.text, ctx),
+        highlight: [{ kind: 'prompt-option', key: step.key }, ...(step.highlight ?? [])],
+        awaiting: { choose: step.key },
         finished: false, ending: null,
       };
     }
@@ -455,7 +508,12 @@ export class TutorialSession extends Base {
 
   advance() {
     const kind = this.chapter.steps[this.step]?.kind;
-    if (this.closed || (kind !== 'explain' && kind !== 'at-frame')) return;
+    if (this.closed) return;
+    if (this.s.tutorial?.retry) {
+      this.retryFreePlay();
+      return;
+    }
+    if (kind !== 'explain' && kind !== 'at-frame') return;
     this.step++;
     this.proceed();
   }
@@ -463,6 +521,10 @@ export class TutorialSession extends Base {
   submit(keys: string[]) {
     if (this.closed) return;
     const step = this.chapter.steps[this.step];
+    if (step?.kind === 'free-play') {
+      if (!this.match.over) this.playFreely(keys, step.opponentCard);
+      return;
+    }
     if (step?.kind !== 'play' && step?.kind !== 'choose') {
       this.set({ message: step ? '現在請先點擊畫面進入下一步' : '教學的這一段到這裡結束了' });
       return;
@@ -473,9 +535,7 @@ export class TutorialSession extends Base {
       this.set({ message: step.kind === 'play' ? `請照說明，選擇被框起來的【${getCard(step.card).name}】` : '請照說明，按下指定的選項' });
       return;
     }
-    const r = this.match.submit(0, keys);
-    if (r.error) throw new Error(`教學腳本的第 ${this.step + 1} 步：${r.error}`);
-    this.take(r.update);
+    this.take(this.submitGuided(this.me, keys));
     this.step++;
     this.proceed();
   }

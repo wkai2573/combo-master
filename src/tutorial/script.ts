@@ -1,5 +1,5 @@
 import { getCard, getCharacter } from '../data/cards';
-import { other, type FrameFx, type PlayerId, type StartPhase } from '../engine/types';
+import { other, type FrameFx, type Phase, type PlayerId, type StartPhase } from '../engine/types';
 import type { Frame, GameView } from '../engine/view';
 
 /** 我方（學習的玩家）或對手 */
@@ -14,13 +14,18 @@ export type HighlightTarget =
   /** 雙方招式卡疊最上方的連擊值 */
   | { kind: 'top-combos' }
   /** 我方手牌中的某張牌（同名的牌都算） */
-  | { kind: 'hand-card'; cardId: string }
+  | { kind: 'hand-card'; cardId: string; parts?: StatPart[] }
   /** 某一方戰鬥區中的某幾張牌（同名的牌都算） */
   | { kind: 'combat-cards'; owner: Side; cardId: string }
+  | { kind: 'combat-side'; owner: Side }
   /** 某一方的「收招」文字 */
   | { kind: 'pass-text'; owner: Side }
   /** 回合步驟中的追擊步驟（手機版面沒有步驟列，是戰鬥區中央的提示） */
   | { kind: 'pursuit-step' }
+  | { kind: 'phase'; phase: Phase }
+  | { kind: 'initiative' }
+  | { kind: 'break-capacity'; owner: Side }
+  | { kind: 'prompt-option'; key: string }
   /** 某一方牌組的張數 */
   | { kind: 'deck-count'; owner: Side }
   /** 某一方的牌組 */
@@ -34,7 +39,8 @@ export type HighlightTarget =
   /** 某一方追擊卡疊中的追擊卡，只指它的攻擊力、防禦力 */
   | { kind: 'pursuit-card'; owner: Side; parts: StatPart[] }
   /** 雙方的總攻擊或總防禦 */
-  | { kind: 'total'; stat: 'atk' | 'def' }
+  | { kind: 'total'; stat: 'atk' | 'def'; owner?: Side }
+  | { kind: 'damage-result'; owner: Side }
   /** 某一方的經驗區（電腦版是整個經驗區，手機版是經驗牌堆或經驗區標籤） */
   | { kind: 'exp-zone'; owner: Side }
   /** 某一方的覺醒標示（角色資訊列上的「覺醒」標籤） */
@@ -44,7 +50,7 @@ export type HighlightTarget =
   /** 某一方的裝備增益區 */
   | { kind: 'gear-zone'; owner: Side };
 
-export type StatPart = 'combo' | 'atk' | 'def';
+export type StatPart = 'combo' | 'atk' | 'def' | 'exp';
 
 /** 說明文字依哪個桌面帶入數值：view 是顯示中的桌面；停在影格時 frame 是那一格 */
 export interface TextContext {
@@ -61,11 +67,15 @@ export const resolveText = (text: TutorialText, ctx: TextContext): string => (ty
 /** 要停在哪一格影格：從還沒送出的影格裡，找第一個符合的 */
 export type FrameMatch =
   | { fx: 'pass'; player: Side }
+  | { fx: 'play'; player: Side; card: string }
   | { fx: 'stunt'; player: Side }
   | { fx: 'banner'; name: string }
   | { fx: 'flip'; player: Side }
   | { fx: 'flip-result'; player: Side; ok: boolean }
   | { fx: 'calc' }
+  | { fx: 'damage' }
+  | { fx: 'draw' }
+  | { fx: 'turn-end' }
   | { fx: 'game-end' }
   /** 爆發完成：手牌放進經驗區、抽完 2 張之後 */
   | { fx: 'burst'; player: Side }
@@ -86,12 +96,17 @@ export function matchesFrame(m: FrameMatch, frame: Frame, me: PlayerId): boolean
   const fx = frame.fx;
   switch (m.fx) {
     case 'pass': return fx.type === 'pass' && sideOf(fx.player, me) === m.player;
+    case 'play': return fx.type === 'play' && sideOf(fx.player, me) === m.player
+      && frame.view.players[fx.player].moves.some((card) => card.uid === fx.uid && card.id === m.card);
     case 'stunt': return fx.type === 'play' && sideOf(fx.player, me) === m.player
       && frame.view.players[fx.player].stunt.some((card) => card.uid === fx.uid);
     case 'banner': return fx.type === 'banner' && fx.kind === 'phase' && fx.name === m.name;
     case 'flip': return fx.type === 'flip' && sideOf(fx.player, me) === m.player;
     case 'flip-result': return fx.type === 'flipResult' && sideOf(fx.player, me) === m.player && fx.ok === m.ok;
     case 'calc': return fx.type === 'calc';
+    case 'damage': return fx.type === 'damage';
+    case 'draw': return fx.type === 'draw';
+    case 'turn-end': return fx.type === 'phase' && frame.view.phase === '回合結束';
     case 'game-end': return fx.type === 'gameEnd';
     case 'burst': return fx.type === 'burst' && sideOf(fx.player, me) === m.player;
     case 'awakened': {
@@ -111,17 +126,24 @@ export function matchesFrame(m: FrameMatch, frame: Frame, me: PlayerId): boolean
  * - explain：顯示文字與高亮目標，等玩家點畫面。接在停在影格後面時，畫面維持停住的那一格
  * - opponent-play：對手照腳本回應目前的提示，打出指定的牌
  * - opponent-skip：對手略過目前可略過的提示，也就是不爆發
+ * - opponent-pass：對手在反擊步驟收招
+ * - auto-play、auto-skip：重放玩家的指定出牌或略過
  * - play：顯示文字，要求玩家選擇手牌中指定的牌（這張牌會高亮），其他選擇與略過都被拒絕
  * - choose：顯示文字，要求玩家選擇提示裡指定的按鈕選項，像是確認發動，其他選擇、不發動與略過都被拒絕
  * - at-frame：把影格送到符合條件的那一格為止，剩下的先扣著，顯示說明等玩家點畫面；點完才繼續送
+ * - free-play：交還操作權，直到分出勝負
  */
 export type TutorialStep =
-  | { kind: 'explain'; text: TutorialText; highlight?: HighlightTarget[] }
+  | { kind: 'explain'; text: TutorialText; highlight?: HighlightTarget[]; hideSpotlight?: boolean }
   | { kind: 'opponent-play'; card: string }
+  | { kind: 'opponent-pass' }
   | { kind: 'opponent-skip' }
-  | { kind: 'play'; card: string; text: TutorialText }
+  | { kind: 'auto-play'; card: string }
+  | { kind: 'auto-skip' }
+  | { kind: 'play'; card: string; text: TutorialText; highlight?: HighlightTarget[] }
   | { kind: 'choose'; key: string; text: TutorialText; highlight?: HighlightTarget[] }
-  | { kind: 'at-frame'; match: FrameMatch; text: TutorialText; highlight?: HighlightTarget[] };
+  | { kind: 'at-frame'; match: FrameMatch; text: TutorialText; highlight?: HighlightTarget[]; hideHand?: boolean; skipEarlier?: boolean }
+  | { kind: 'free-play'; goal: string; opponentCard: string };
 
 /** 經驗區預設的一張牌：寫卡名是表側，要裏側就寫成物件 */
 export type PresetCard = string | { id: string; covered: true };
@@ -169,8 +191,11 @@ export interface TutorialProgress {
   /** 目前步驟的說明文字（已帶入數值）；腳本走完時是空字串 */
   text: string;
   highlight: HighlightTarget[];
-  /** 在等什麼：點擊畫面、玩家選擇指定的手牌、玩家選擇指定的按鈕選項，或沒有（腳本走完） */
-  awaiting: 'click' | { play: string } | { choose: string } | null;
+  /** 玩家現在能點進下一步、自由操作、選指定項目，或已經進入結束畫面。 */
+  awaiting: 'click' | 'free' | { play: string } | { choose: string } | null;
+  /** 自由操作時輸或平手，可回到交還操作權的局面。 */
+  retry?: boolean;
+  hideSpotlight?: boolean;
   /** 腳本走完，到了教學結束畫面 */
   finished: boolean;
   /** 結束畫面的內容；腳本還沒走完時是 null */
@@ -185,29 +210,11 @@ export function comboRange(view: GameView): [number, number] | null {
   return [Math.min(a, b), Math.max(a, b)];
 }
 
-const rangeText = ({ view }: TextContext): string => {
-  const [lo, hi] = comboRange(view)!;
-  return `目前雙方最後一張招式的連擊值為${lo}跟${hi}，那“範圍內”就是${lo}~${hi}之間的所有數值（包含原本數值）。\n點擊畫面進入下一步。`;
-};
-
 /** 停在影格的說明才有那一格；拿來用在別的步驟是腳本寫錯了 */
 export function fxOf<T extends FrameFx['type']>({ frame }: TextContext, type: T): Extract<FrameFx, { type: T }> {
   if (frame?.fx.type !== type) throw new Error(`教學腳本：這段說明要用在停在「${type}」影格的步驟`);
   return frame.fx as Extract<FrameFx, { type: T }>;
 }
-
-/** 停在追擊結果那一格：翻出的牌的連擊值 */
-const judgedCombo = (ctx: TextContext): number => getCard(fxOf(ctx, 'flipResult').cardId).combo;
-
-const failText = (ctx: TextContext): string => {
-  const [lo, hi] = comboRange(ctx.view)!;
-  return `追擊的成功與否是跟出招邏輯相反，不在“範圍內”的才會成功。\n目前範圍是${lo}~${hi}，而翻出來的連擊值剛好是${judgedCombo(ctx)}，所以失敗了。\n點擊畫面進入下一步。`;
-};
-
-const successText = (ctx: TextContext): string => {
-  const [lo, hi] = comboRange(ctx.view)!;
-  return `目前範圍是${lo}~${hi}，而翻出來的連擊值是${judgedCombo(ctx)}，在這之外，所以成功了。\n點擊畫面進入下一步。`;
-};
 
 /** 傷害計算：我方打對手、對手打我方，各一行，帶入這一局實際的數字 */
 export const calcText = (ctx: TextContext): string => {
@@ -225,106 +232,3 @@ export const repeat = (id: string, n: number) => Array.from({ length: n }, () =>
 
 /** 說明文字結尾提示玩家點擊 */
 export const NEXT = '\n點擊畫面進入下一步。';
-
-const YOUR_TURN: TutorialStep = { kind: 'explain', text: '現在輪到你出招了。\n點擊畫面進入下一步。' };
-const TRY_PLAY = '那我們來嘗試打出招式吧。\n點擊或拖曳至戰鬥區。';
-
-/** 教學：核心戰鬥階段 - 1 */
-export const CORE_COMBAT_1: TutorialChapter = {
-  characters: ['見習生', '教官'],
-  first: 1,
-  hands: [
-    ['黑桃1', '紅心2', '方塊6', '梅花7', '梅花7', '梅花7', '梅花9'],
-    ['紅心9', '黑桃8', '梅花7', '方塊6'],
-  ],
-  decks: [repeat('方塊4', 10), repeat('梅花7', 10)],
-  steps: [
-    { kind: 'explain', text: '雙方輪流在可出招的“範圍內”打出招式。\n點擊畫面進入下一步。' },
-    {
-      kind: 'explain',
-      text: '由對手先攻，在雙方只要有一方戰鬥區沒招式，出牌都是沒限制的。\n點擊畫面進入下一步。',
-      highlight: [{ kind: 'combat-zones' }],
-    },
-    { kind: 'opponent-play', card: '紅心9' },
-    YOUR_TURN,
-    {
-      kind: 'explain',
-      text: '由於你的戰鬥區沒招式，所以出牌都是沒限制的。\n點擊畫面進入下一步。',
-      highlight: [{ kind: 'combat-zones' }],
-    },
-    { kind: 'play', card: '黑桃1', text: TRY_PLAY },
-    {
-      kind: 'explain',
-      text: '由於雙方戰鬥區都有招式了，所以接下來的出招會有所限制。\n只能打出“範圍內”的招式。\n點擊畫面進入下一步。',
-    },
-    { kind: 'explain', text: rangeText, highlight: [{ kind: 'top-combos' }] },
-    { kind: 'opponent-play', card: '黑桃8' },
-    YOUR_TURN,
-    { kind: 'explain', text: rangeText, highlight: [{ kind: 'top-combos' }] },
-    {
-      kind: 'explain',
-      text: '由於9不在“範圍內”了，故無法作為出招打出。\n點擊畫面進入下一步。',
-      highlight: [{ kind: 'hand-card', cardId: '梅花9' }],
-    },
-    { kind: 'play', card: '紅心2', text: TRY_PLAY },
-    { kind: 'opponent-play', card: '梅花7' },
-    { kind: 'play', card: '梅花7', text: '那我們來嘗試限制對手的出招吧。\n點擊或拖曳至戰鬥區。' },
-
-    // 對手沒有範圍內的牌，只能收招
-    { kind: 'at-frame', match: { fx: 'pass', player: 'opp' }, text: `看來對手沒牌能出招了，所以只能選擇收招。${NEXT}` },
-    { kind: 'play', card: '梅花7', text: '輪到你出招了。\n點擊或拖曳至戰鬥區。' },
-
-    // 破格容量已占滿：我也沒牌可出，自動收招
-    {
-      kind: 'at-frame', match: { fx: 'pass', player: 'me' }, text: `怎麼自動收招了呢？${NEXT}`,
-      highlight: [{ kind: 'pass-text', owner: 'me' }],
-    },
-    {
-      kind: 'explain',
-      text: (ctx) => {
-        const [lo, hi] = comboRange(ctx.view)!;
-        return `招式區每種連擊值從第二張起，每張占用 1 點破格容量。你打出第二張 7 時已占滿破格容量，手中的 7 不能再出。6 和 9 又不在範圍 ${lo}~${hi} 內，只好收招。${NEXT}`;
-      },
-      highlight: [{ kind: 'combat-cards', owner: 'me', cardId: '梅花7' }],
-    },
-
-    // 追擊
-    {
-      kind: 'at-frame', match: { fx: 'banner', name: '追擊階段' }, text: `當雙方都收招後，會有一次追擊。${NEXT}`,
-      highlight: [{ kind: 'pursuit-step' }],
-    },
-
-    // 追擊判定失敗：對手先翻
-    {
-      kind: 'at-frame', match: { fx: 'flip', player: 'opp' },
-      text: `追擊判定卡會由牌組頂端翻出1張，並由先攻方先翻出追擊判定卡。${NEXT}`,
-      highlight: [{ kind: 'deck-count', owner: 'opp' }, { kind: 'judge-card' }],
-    },
-    {
-      kind: 'at-frame', match: { fx: 'flip-result', player: 'opp', ok: false }, text: failText,
-      highlight: [{ kind: 'result-text', ok: false }, { kind: 'top-combos' }, { kind: 'judge-card', parts: ['combo'] }],
-    },
-    { kind: 'explain', text: `追擊判定失敗的卡會加入手中。${NEXT}`, highlight: [{ kind: 'hand-count', owner: 'opp' }] },
-
-    // 追擊判定成功：換我翻
-    { kind: 'at-frame', match: { fx: 'flip', player: 'me' }, text: `現在換到後攻方判定。${NEXT}` },
-    {
-      kind: 'at-frame', match: { fx: 'flip-result', player: 'me', ok: true }, text: successText,
-      highlight: [{ kind: 'result-text', ok: true }, { kind: 'top-combos' }, { kind: 'judge-card', parts: ['combo'] }],
-    },
-    {
-      kind: 'explain', text: `追擊判定成功的卡會放入戰鬥區並將攻擊力計算到總攻擊力中，防禦力不會計算。${NEXT}`,
-      highlight: [{ kind: 'pursuit-card', owner: 'me', parts: ['atk', 'def'] }, { kind: 'total', stat: 'atk' }, { kind: 'total', stat: 'def' }],
-    },
-
-    // 傷害計算
-    { kind: 'at-frame', match: { fx: 'calc' }, text: calcText },
-
-    // 勝負
-    {
-      kind: 'at-frame', match: { fx: 'game-end' },
-      text: '牌組就是生命，當牌組歸0時就輸了！\n恭喜你勝利了！\n點擊畫面結束此次教學。',
-      highlight: [{ kind: 'deck', owner: 'opp' }],
-    },
-  ],
-};

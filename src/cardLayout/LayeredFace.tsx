@@ -52,7 +52,7 @@ function TextDrawing({ layer, layout }: { layer: FaceTextLayer; layout: FaceText
         ...rectStyle({ ...background, x: layer.rect.x + background.x, y: layer.rect.y + background.y }),
         backgroundColor: layer.background?.color, opacity: layer.background?.opacity, borderRadius: unit(8),
       }} />}
-      <div className="lf-ink" data-text-layer={layer.id} style={{
+      <div className="lf-ink" data-text-layer={layer.id} data-card-field={layer.field} style={{
         ...rectStyle(layer.rect), fontFamily: fontFamily(layer.font), fontWeight: layer.weight, color: layer.color,
       }}>
         {rows.flatMap((row, rowIndex) => row.runs.map((run, index) => {

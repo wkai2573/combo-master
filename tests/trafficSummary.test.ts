@@ -160,7 +160,7 @@ describe('流量摘要：教學另外列出', () => {
 
   it('文字報告的教學表每課一列：開始數、完成數、完成率（完成場次占開始場次）', () => {
     const text = formatReport(s);
-    expect(text).toMatch(/第 1 課　2　1　50%/);
+    expect(text).toMatch(/第 1 課 攻防與勝負　2　1　50%/);
     expect(text).toMatch(/對電腦　1　1　1　1/);
     expect(text).not.toMatch(/教學　\d/);
   });

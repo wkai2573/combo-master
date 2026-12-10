@@ -17,8 +17,13 @@ const playerOf = (side: Side, view: GameView): PlayerId => (side === 'me' ? view
 /** 戰鬥區的某一方：我方、對手各一欄 */
 const columnOf = (side: Side): Element[] => all(`.combatarea .col.${side === 'me' ? 'mine' : 'opp'}`);
 
-const PART_CLASS: Record<StatPart, string> = { combo: '.c', atk: '.a', def: '.d' };
-const partsOf = (card: Element, parts: StatPart[]): Element[] => parts.flatMap((p) => all(`.hd ${PART_CLASS[p]}`, card));
+const STAT_SELECTOR: Record<StatPart, string> = {
+  combo: '.hd .c, [data-card-field="combo"]',
+  atk: '.hd .a, [data-card-field="atk"]',
+  def: '.hd .d, [data-card-field="def"]',
+  exp: '.hd .c, [data-card-field="expReq"]',
+};
+const partsOf = (card: Element, parts: StatPart[]): Element[] => parts.flatMap((part) => all(STAT_SELECTOR[part], card));
 
 /**
  * 把抽象的高亮目標對應到畫面上的元素。電腦版與手機版用同一套選擇器：
@@ -32,20 +37,37 @@ function elementsOf(target: HighlightTarget, view: GameView): Element[] {
     case 'top-combos':
       return view.players.flatMap((p) => {
         const top = p.moves.at(-1);
-        return top ? all(`.combatarea [data-uid="${top.uid}"] .hd .c`) : [];
+        return top ? all(`.combatarea [data-uid="${top.uid}"]`).flatMap((card) => partsOf(card, ['combo'])) : [];
       });
     case 'hand-card':
-      return view.players[view.me].hand.filter((c) => c.id === target.cardId).flatMap((c) => all(`.handrow [data-uid="${c.uid}"]`));
+      return view.players[view.me].hand.filter((c) => c.id === target.cardId)
+        .flatMap((c) => all(`.handrow [data-uid="${c.uid}"]`))
+        .flatMap((card) => target.parts ? partsOf(card, target.parts) : [card]);
+    case 'combat-side':
+      return columnOf(target.owner).flatMap((col) => all('.combatpiles', col));
     case 'combat-cards': {
       const pv = view.players[playerOf(target.owner, view)];
       return [...pv.moves, ...pv.stunt, ...pv.pursuit].filter((c) => c.id === target.cardId).flatMap((c) => all(`.combatarea [data-uid="${c.uid}"]`));
     }
     case 'pass-text':
       // 收招文字是收招那一格的特效，只在播放與停住時存在
-      return all('.combatarea .resultpop.pass').filter((el) => !!el.closest('.colwrap')?.querySelector(`.col.${target.owner === 'me' ? 'mine' : 'opp'}`));
+      return columnOf(target.owner).flatMap((col) => {
+        const pass = col.parentElement?.querySelector('.resultpop.pass');
+        return pass ? [pass] : [col];
+      });
     case 'pursuit-step':
       // 電腦版是步驟列裡目前的步驟；手機版沒有步驟列，是戰鬥區中央的提示
       return [...all('.steps .subs .st.now'), ...all('.combatarea .stephint')];
+    case 'phase':
+      return view.phase === target.phase
+        ? all('.steps .subs .st.now, .steps .grp.now:not(.multi) > .st, .combatarea .stephint')
+        : [];
+    case 'initiative':
+      return all('[data-tutorial-initiative]');
+    case 'break-capacity':
+      return columnOf(target.owner).flatMap((col) => all('.break-capacity', col));
+    case 'prompt-option':
+      return all('[data-prompt-option]').filter((el) => el.getAttribute('data-prompt-option') === target.key);
     case 'deck-count':
     case 'deck': {
       const p = playerOf(target.owner, view);
@@ -63,8 +85,12 @@ function elementsOf(target: HighlightTarget, view: GameView): Element[] {
       return all(`.spotlight .spotlabel.${target.ok ? 'ok' : 'fail'}`);
     case 'pursuit-card':
       return columnOf(target.owner).flatMap((col) => all('.card.pursuit', col).flatMap((card) => partsOf(card, target.parts)));
-    case 'total':
-      return all(`.combatarea .sumbox .${target.stat}`).map((el) => el.parentElement ?? el);
+    case 'total': {
+      const cols = target.owner ? columnOf(target.owner) : all('.combatarea .col');
+      return cols.flatMap((col) => all(`.sumbox .${target.stat}`, col)).map((el) => el.parentElement ?? el);
+    }
+    case 'damage-result':
+      return all(`[data-damage-recipient="${target.owner}"]`);
     case 'exp-zone': {
       // 電腦版是整個經驗區；手機版是經驗牌堆（我方）或對手列上的經驗區標籤
       const p = playerOf(target.owner, view);
@@ -92,6 +118,7 @@ function elementsOf(target: HighlightTarget, view: GameView): Element[] {
 export function targetBoxes(targets: HighlightTarget[], view: GameView): Box[] {
   return targets
     .flatMap((t) => elementsOf(t, view))
+    .filter((el) => getComputedStyle(el).visibility === 'visible')
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0)
     .map((r) => ({ left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }));

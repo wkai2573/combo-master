@@ -1,10 +1,14 @@
 import type { TutorialSession } from '../src/net/session';
+import { cardTable } from '../src/data/cardTableData';
 
 /** 玩家做出說明要求的那個操作：點擊畫面、選指定的手牌，或按指定的按鈕選項。腳本走完時什麼都不做 */
 export function act(s: TutorialSession): void {
   const a = s.getState().tutorial!.awaiting;
   if (a === 'click') {
     s.advance();
+  } else if (a === 'free') {
+    const opening = s.getState().view!.prompt!.options.find((o) => o.cardId === cardTable.uids.A17)!;
+    s.submit([opening.key]);
   } else if (a) {
     const opts = s.getState().view!.prompt!.options;
     const opt = 'play' in a ? opts.find((o) => o.cardId === a.play)! : opts.find((o) => o.key === a.choose)!;

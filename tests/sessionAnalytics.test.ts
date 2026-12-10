@@ -109,7 +109,7 @@ describe('流量統計：新手教學', () => {
 
   it('走到結束畫面才記完成', () => {
     const s = tutorial();
-    drive(s, '牌組就是生命');
+    drive(s, '對手已經歸零');
     expect(plays).toEqual([['start', 'tutorial']]);
     drive(s);
     expect(s.getState().status).toBe('over');
@@ -126,7 +126,7 @@ describe('流量統計：新手教學', () => {
 
   it('中途離開只有開始，沒有完成', () => {
     const s = tutorial();
-    drive(s, '牌組就是生命');
+    drive(s, '對手已經歸零');
     s.leave();
     s.advance();
     expect(plays).toEqual([['start', 'tutorial']]);
@@ -142,7 +142,7 @@ describe('流量統計：新手教學', () => {
 
   it('重來本課算一次新的開始，沒完成就重來不會有完成', () => {
     const s = tutorial();
-    drive(s, '牌組就是生命');
+    drive(s, '對手已經歸零');
     s.restart();
     expect(plays).toEqual([['start', 'tutorial'], ['start', 'tutorial']]);
     expect(lessons).toEqual([1, 1]);

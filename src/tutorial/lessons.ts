@@ -1,4 +1,3 @@
-import { BURST_EXP_2 } from './lesson2';
 import { AWAKENING_3 } from './lesson3';
 import { COVER_COST_4 } from './lesson4';
 import { RAGE_DAMAGE_5 } from './lesson5';
@@ -8,7 +7,8 @@ import { STUNT } from './stunt';
 import { TOP_8 } from './lesson8';
 import { PURSUIT_9 } from './lesson9';
 import { FACE_UP_EXP_10 } from './lesson10';
-import { CORE_COMBAT_1, type TutorialChapter } from './script';
+import { CORE_COMBAT, FULL_TURN, PURSUIT_BASICS, RANGE_COMBAT } from './firstLessons';
+import type { TutorialChapter } from './script';
 
 /** 課程清單的分組，依這個順序顯示標題。分組只影響清單的顯示，不影響編號、完成紀錄與推薦 */
 export const LESSON_GROUPS = ['基礎', '卡片標籤'] as const;
@@ -16,8 +16,10 @@ export type LessonGroup = (typeof LESSON_GROUPS)[number];
 
 /** 一堂教學課：課程清單上的一列，加上這一課用的章節 */
 export interface TutorialLesson {
-  /** 課程編號，從 1 開始；完成紀錄與流量統計都用它 */
+  /** 清單上的課程順序，從 1 開始。 */
   no: number;
+  /** 完成紀錄與流量統計的固定編號。 */
+  id: number;
   group: LessonGroup;
   title: string;
   /** 清單上的一句話說明 */
@@ -32,34 +34,52 @@ export interface TutorialLesson {
 /** 課程清單，依編號排列。新增課程只要在這裡加一筆資料，不必改引擎與流程 */
 export const LESSONS: TutorialLesson[] = [
   {
-    no: 1,
+    no: 1, id: 1,
     group: '基礎',
-    title: '核心戰鬥',
-    blurb: '出招、收招、追擊與傷害計算',
-    minutes: 5,
-    summary: '你已經學會出招、收招、追擊與傷害計算。',
-    chapter: CORE_COMBAT_1,
+    title: '攻防與勝負',
+    blurb: '先用防禦撐住，再反擊取勝',
+    minutes: 2,
+    summary: '你已經學會怎麼出招、計算傷害與判定勝負。',
+    chapter: CORE_COMBAT,
   },
   {
-    no: 2,
+    no: 2, id: 12,
     group: '基礎',
-    title: '特技出招',
-    blurb: '捨棄同連擊值的手牌，打出占用破格容量的特技',
+    title: '追擊',
+    blurb: '看懂翻牌為什麼成功或失敗',
     minutes: 2,
+    summary: '你已經學會追擊怎麼判定，以及成功時怎麼增加總攻擊。',
+    chapter: PURSUIT_BASICS,
+  },
+  {
+    no: 3, id: 13,
+    group: '基礎',
+    title: '完整回合',
+    blurb: '走完歸還、抽牌、爆發與增益，自己打贏對局',
+    minutes: 4,
+    summary: '你已經完成一個回合，並自己出招打贏了教官！',
+    chapter: FULL_TURN,
+  },
+  {
+    no: 4, id: 14,
+    group: '基礎',
+    title: '出招範圍與收招',
+    blurb: '改變出招範圍，看懂收招後的分岔',
+    minutes: 2,
+    summary: '你已經學會看出招範圍，以及何時收招會直接進入傷害計算。',
+    chapter: RANGE_COMBAT,
+  },
+  {
+    no: 5, id: 2,
+    group: '基礎',
+    title: '破格容量與特技',
+    blurb: '捨棄同連擊值的手牌，打出占用破格容量的特技',
+    minutes: 3,
     summary: '你已經學會在反擊步驟捨棄一張手牌，把同原始連擊值的招式打入特技區，占用 1 點破格容量。',
     chapter: STUNT,
   },
   {
-    no: 3,
-    group: '基礎',
-    title: '爆發與經驗區',
-    blurb: '爆發與歸還，看經驗區怎麼增長',
-    minutes: 3,
-    summary: '你已經學會爆發，也看到招式卡與追擊卡會在歸還時回到經驗區。',
-    chapter: BURST_EXP_2,
-  },
-  {
-    no: 4,
+    no: 6, id: 4,
     group: '基礎',
     title: '覺醒',
     blurb: '經驗達標進入覺醒，看總攻擊的加成',
@@ -68,7 +88,7 @@ export const LESSONS: TutorialLesson[] = [
     chapter: AWAKENING_3,
   },
   {
-    no: 5,
+    no: 7, id: 5,
     group: '基礎',
     title: '蓋 X',
     blurb: '用經驗區支付費用，看表側變裏側',
@@ -77,7 +97,7 @@ export const LESSONS: TutorialLesson[] = [
     chapter: COVER_COST_4,
   },
   {
-    no: 6,
+    no: 8, id: 6,
     group: '基礎',
     title: '怒氣區與受傷',
     blurb: '怒氣區怎麼累積、怎麼花掉',
@@ -86,7 +106,7 @@ export const LESSONS: TutorialLesson[] = [
     chapter: RAGE_DAMAGE_5,
   },
   {
-    no: 7,
+    no: 9, id: 7,
     group: '卡片標籤',
     title: '[發] 打出時發動',
     blurb: '招式打出就發動，不論在哪個步驟',
@@ -95,7 +115,7 @@ export const LESSONS: TutorialLesson[] = [
     chapter: ON_PLAY_6,
   },
   {
-    no: 8,
+    no: 10, id: 8,
     group: '卡片標籤',
     title: '[先] 先手步驟',
     blurb: '只有先攻方在先手步驟打出才發動',
@@ -104,7 +124,7 @@ export const LESSONS: TutorialLesson[] = [
     chapter: OPENING_7,
   },
   {
-    no: 9,
+    no: 11, id: 9,
     group: '卡片標籤',
     title: '[頂] 疊在最上方',
     blurb: '在招式卡疊最上方才有效，被蓋住就失效',
@@ -113,7 +133,7 @@ export const LESSONS: TutorialLesson[] = [
     chapter: TOP_8,
   },
   {
-    no: 10,
+    no: 12, id: 10,
     group: '卡片標籤',
     title: '[追] 追擊成功',
     blurb: '追擊判定成功時翻出的那張牌才發動',
@@ -122,7 +142,7 @@ export const LESSONS: TutorialLesson[] = [
     chapter: PURSUIT_9,
   },
   {
-    no: 11,
+    no: 13, id: 11,
     group: '卡片標籤',
     title: '[經] 表側經驗',
     blurb: '在經驗區表側才有效，被蓋成裏側就失效',

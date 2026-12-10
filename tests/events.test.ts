@@ -98,7 +98,7 @@ describe('流量事件：開始與打完對局', () => {
   });
 
   it('伺服器認得的課程編號和遊戲的課程清單一致', () => {
-    expect([...KNOWN_LESSONS]).toEqual(LESSONS.map((l) => l.no));
+    expect([...KNOWN_LESSONS]).toEqual([3, ...LESSONS.map((l) => l.id)].sort((a, b) => a - b));
   });
 
   it('開始與打完對局一定要有對戰類型', async () => {

@@ -86,6 +86,7 @@ export function PromptPanel({ prompt, selected, onPick, onSubmit, skipUids }: Pr
         {orderPromptButtons(btnOpts).map(({ opt: o, primary }) => (
           <button
             key={o.key}
+            data-prompt-option={o.key}
             className={primary ? 'primary' : ''}
             onClick={() => (single ? onSubmit([o.key]) : onPick(o.key))}
             onMouseEnter={() => hintCard(o.uid, true)}

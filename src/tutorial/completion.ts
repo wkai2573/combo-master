@@ -1,11 +1,17 @@
+import { getLesson } from './lessons';
+
 /**
  * 教學課程的完成紀錄：每一課各存一個旗標在這台瀏覽器，主畫面與課程清單據此顯示「推薦」與完成標記。
  * 所有讀寫都容錯：儲存讀不到或寫入失敗（私密模式）就視為還沒完成，不丟出錯誤。
  * 舊版只有一個「新手教學完成」旗標（lianji.tutorial.done），已作廢也不遷移，所以這裡用另一組名稱。
  */
 
-/** 插入第 2 課後，舊課程沿用原本的儲存鍵。 */
-const keyOf = (no: number) => `lianji.tutorial.done.${no === 2 ? 'stunt' : no > 2 ? no - 1 : no}`;
+/** 依固定編號查回舊版儲存鍵，課程重排時已完成的內容仍算完成。 */
+const keyOf = (no: number) => {
+  const { id } = getLesson(no);
+  const key = id === 2 ? 'stunt' : id > 2 && id <= 11 ? id - 1 : id;
+  return `lianji.tutorial.done.${key}`;
+};
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 

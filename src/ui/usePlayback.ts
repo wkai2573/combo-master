@@ -72,8 +72,10 @@ export function usePlayback(batch: Batch | undefined, final: GameView | null, sp
 
   // 切到「關閉動畫」時立刻結束目前的播放
   useEffect(() => {
-    if (speed === 'off') skip();
-  }, [speed, skip]);
+    if (speed !== 'off') return;
+    window.clearTimeout(timer.current);
+    run(() => (pb.skip(true), null));
+  }, [speed, pb, run]);
 
   // 卸載（或 StrictMode 的模擬卸載）時重置，之後重新掛載會重新排入同一批影格
   useEffect(

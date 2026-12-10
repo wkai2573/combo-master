@@ -66,7 +66,7 @@ export function Battle({ session, onExit, onPractice, onLesson }: {
   useEffect(() => setSelected([]), [final, fxKey]);
 
   // 手拿著的牌可以拖到提示指定的放置區直接使用（動畫播放中不啟用）
-  // 教學封鎖所有操作：玩家看得到的提示只剩腳本要求的那張牌（每次繪製都換新物件，提示面板會當成換了提示，所以要記住）
+  // 指定操作的教學步驟只顯示當下允許的選項。記住物件，避免提示面板因重繪重設。
   const tut = st.tutorial;
   const gated = useMemo(() => gatePrompt(tut, v?.prompt ?? null), [tut, v?.prompt]);
   const livePrompt = v && !pres.playing ? gated : null;
@@ -221,9 +221,10 @@ export function Battle({ session, onExit, onPractice, onLesson }: {
       <div className={`battle${wide ? ' wide' : ' phone'}${tut ? ' tutorial' : ''}`} style={{ ['--spd' as string]: scale }}>
         <div className="topbar">
           <span className="ver" title={VERSION_TITLE}>連擊大師 {VERSION_SHORT}</span>
-          <b>第 {v.turn} 回合</b>
+          <b data-tutorial-initiative={phone ? '' : undefined}>第 {v.turn} 回合</b>
           <span className="phase">{v.phase}</span>
-          {!phone && <span className="muted">先攻：{v.first === me ? '你' : '對手'}</span>}
+          {!phone && <span className="muted" data-tutorial-initiative>先攻：{v.first === me ? '你' : '對手'}</span>}
+          {tut?.awaiting === 'free' && <span className="tutorial-goal">{tut.text}</span>}
           <span className="spacer" />
           {st.message && <span style={{ color: 'var(--bad)' }}>{st.message}</span>}
           {phone ? (
@@ -305,10 +306,10 @@ export function Battle({ session, onExit, onPractice, onLesson }: {
         {dragGhost}
         <PhaseBanner fx={fx} n={fxKey} me={me} />
         {/* 教學停在追擊結果那一格時放大的牌會一直留著，結束畫面出現後要收掉，免得浮在它上面 */}
-        {!(ending && pres.settled) && <Spotlight fx={fx} caption={pres.caption} n={fxKey} scale={scale} holding={pres.holding} />}
+        {!((ending || tut?.hideSpotlight) && pres.settled) && <Spotlight fx={fx} caption={pres.caption} n={fxKey} scale={scale} holding={pres.holding} />}
         <FlightLayer view={v} fx={fx} playing={pres.playing} n={fxKey} scale={scale} extraPile={phone ? (owner, z) => z === 'exp' || z === 'gear' || z === 'buff' || (owner !== me && z === 'hand') : undefined} />
 
-        {st.tutorial && <TutorialLayer progress={st.tutorial} view={v} active={pres.settled && !overlays.menuOpen && !overlays.cardSheet} onNext={() => session.advance?.()} />}
+        {tut && tut.awaiting !== 'free' && <TutorialLayer progress={tut} view={v} active={pres.settled && !overlays.menuOpen && !overlays.cardSheet} onNext={() => session.advance?.()} />}
 
         {overlays.flowOpen && <FlowChartModal phase={v.phase} onClose={overlays.closeFlow} />}
         {overlays.zone && <ZoneViewer title={`${overlays.zone.p === me ? '我方' : '對手'}${ZONE_NAME[overlays.zone.z]}`} cards={zoneCards} exp={overlays.zone.z === 'exp'} pursuitFrom={zoneCombat?.pursuitFrom} note={zoneCombat ? COMBAT_LIST_NOTE : undefined} anchor={overlays.zone.anchor as DOMRect} onClose={overlays.closeZone} />}
@@ -323,6 +324,14 @@ export function Battle({ session, onExit, onPractice, onLesson }: {
                 <button onClick={leave}>回課程清單</button>
                 <button onClick={restart}>重來本課</button>
               </div>
+            </div>
+          </Modal>
+        )}
+        {tut?.retry && pres.settled && (
+          <Modal onClose={() => session.advance?.()}>
+            <div className="result">
+              <h1>加油！你可以的！</h1>
+              <button type="button" className="primary" autoFocus onClick={() => session.advance?.()}>點擊畫面再試一次</button>
             </div>
           </Modal>
         )}

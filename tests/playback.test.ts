@@ -342,12 +342,22 @@ describe('播放：停住', () => {
     expect(pb.present(held(1, [frames[0]]), final, 'normal').holding).toBe(false);
   });
 
-  it('動畫關閉：影格直接丟掉，沒有停住', () => {
+  it('動畫關閉：直接停在最後一格，仍顯示教學目標', () => {
     const pb = new Playback();
     expect(pb.ingest(held(1), 'off')).toBeNull();
     const p = pb.present(held(1), final, 'off');
-    expect(p.holding).toBe(false);
+    expect(p.holding).toBe(true);
+    expect(p.playing).toBe(false);
+    expect(p.fx).toEqual(frames.at(-1)?.fx);
     expect(p.settled).toBe(true);
+  });
+
+  it('切換成關閉動畫時，直接前往教學停點', () => {
+    const pb = new Playback();
+    pb.ingest(held(1), 'normal');
+    pb.skip(true);
+    const p = pb.present(held(1), final, 'off');
+    expect(p).toMatchObject({ settled: true, holding: true, fx: frames.at(-1)?.fx });
   });
 });
 

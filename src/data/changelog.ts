@@ -21,6 +21,14 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.98.0',
+    date: '2026-12-10',
+    items: [
+      { type: 'change', text: '重排新手教學，先練攻防與追擊，再打完一個回合，依虛線框辨認要操作的牌和區域。' },
+      { type: 'add', text: '第 3 課可以自由出招，三張開場招式都有勝路。落敗後可以從同一個出招步驟立即重試。' },
+    ],
+  },
+  {
     version: '0.97.2',
     date: '2026-12-10',
     items: [

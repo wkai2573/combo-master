@@ -1,3 +1,5 @@
+import { LESSONS } from '../src/tutorial/lessons';
+
 /** 流量事件的原始資料列（對應伺服器的 events 資料表） */
 export interface EventRow {
   name: 'visit' | 'start' | 'finish';
@@ -30,7 +32,7 @@ export interface Summary {
   byVersion: Array<GroupStats & { version: string }>;
   /** 對電腦與對玩家；教學另外依課程列在 byLesson */
   byOpponent: Array<{ opponent: 'cpu' | 'player'; starts: number; finishes: number; playedDevices: number; finishedDevices: number }>;
-  /** 教學每一課一列，課程編號由小到大 */
+  /** 教學每一課一列，依固定課程編號排列。 */
   byLesson: Array<{ lesson: number; starts: number; finishes: number; playedDevices: number; finishedDevices: number }>;
 }
 
@@ -124,7 +126,11 @@ export function summarize(rows: EventRow[]): Summary {
 const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '0%');
 const duration = (seconds: number) => (seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`);
 export const OPPONENT_LABEL = { cpu: '對電腦', player: '對玩家' } as const;
-export const lessonLabel = (lesson: number) => `第 ${lesson} 課`;
+export function lessonLabel(id: number) {
+  const lesson = LESSONS.find((l) => l.id === id);
+  if (lesson) return `第 ${lesson.no} 課 ${lesson.title}`;
+  return id === 3 ? '爆發與經驗區（舊課）' : `課程 ${id}`;
+}
 /** 完成率：完成場次占開始場次；重來本課會多記一次開始，所以也反映有多少人中途放棄 */
 export const completionRate = (starts: number, finishes: number) => pct(finishes, starts);
 

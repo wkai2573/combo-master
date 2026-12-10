@@ -76,7 +76,7 @@ export class Playback {
   }
 
   /**
-   * 新一批影格到了。同一個批次編號只處理一次；速度是關閉時直接丟掉。
+   * 新一批影格到了。同一個批次編號只處理一次；關閉動畫時直接呈現教學指定的停點。
    * 如果因此開始播第一格，回傳它要停留的毫秒，否則回傳 null。
    */
   ingest(batch: Batch | undefined, speed: Speed): number | null {
@@ -93,7 +93,15 @@ export class Playback {
       this.cur = null;
     }
     this.holdLast = false;
-    if (SCALE[speed] === 0) return null;
+    if (SCALE[speed] === 0) {
+      const stop = batch.hold ? batch.frames.at(-1) : undefined;
+      if (stop) {
+        this.holdLast = true;
+        this.held = true;
+        this.cur = { frame: stop, n: ++this.counter };
+      }
+      return null;
+    }
     this.holdLast = !!batch.hold;
     this.queue.push(...batch.frames);
     return this.cur ? null : this.advance(speed);
@@ -117,8 +125,17 @@ export class Playback {
     return Math.max(MIN_HOLD_MS, frame.ms * SCALE[speed]);
   }
 
-  /** 跳過：清掉佇列並結束目前的播放 */
-  skip(): void {
+  /** 跳過播放，可保留教學指定的停點。 */
+  skip(keepStop = false): void {
+    const stop = keepStop && this.holdLast ? this.queue.at(-1) ?? this.cur?.frame : undefined;
+    if (stop) {
+      if (this.held) return;
+      this.queue = [];
+      this.cur = { frame: stop, n: ++this.counter };
+      this.held = true;
+      this._version++;
+      return;
+    }
     if (this.queue.length > 0 || this.cur) this._version++;
     this.queue = [];
     this.cur = null;

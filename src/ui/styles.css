@@ -968,6 +968,9 @@ body[data-drag="moves"] .combatarea { outline-offset: -3px; }
   position: fixed; z-index: 59; pointer-events: none; box-sizing: border-box; border: 3px dashed var(--accent); border-radius: 10px;
   box-shadow: 0 0 14px 3px var(--accent), inset 0 0 10px 1px rgba(240, 185, 58, .35);
 }
+.tutorial-goal {
+  color: var(--accent); font-size: .85rem; font-weight: 700; white-space: nowrap;
+}
 /* 不能點的東西不要看起來能點 */
 .battle.tutorial .click { cursor: default; }
 @media (prefers-reduced-motion: no-preference) {

@@ -236,7 +236,7 @@ export function HandRow({ cards, mine, optKeys, selected, single, minStep, drag,
           }}
           style={pvBox ? { bottom: pvBox.bottom, ['--ph' as string]: `${pvBox.h}px`, ['--pw' as string]: `${Math.round(pvBox.h * 0.73)}px`, ['--pf' as string]: `${(pvBox.h / 230) * 13}px` } : undefined}
         >
-          <CardFace id={shown.id} size="md" />
+          <CardFace id={shown.id} size="md" inert />
           <div className="previewhint">{!optKeys.has(`c${shown.uid}`) ? '這張現在不能使用' : single ? '點擊此處或手牌送出' : '已選取，按確定送出'}</div>
         </div>
       )}
@@ -445,7 +445,7 @@ function Equation({ who, atk, def, dmg, from }: { who: string; atk: number; def:
       <span className="who">{who}</span>
       <span className="st" style={at(0)}>攻 <b className="atk">{atk}</b></span>
       <span className="st" style={at(1)}>− 守 <b className="def">{def}</b></span>
-      <span className="st" style={at(2)}>＝ <b className={`dm${dmg === 0 ? ' zero' : ''}`}>{dmg}</b></span>
+      <span className="st" style={at(2)}>＝ <b data-damage-recipient={from === 0 ? 'me' : 'opp'} className={`dm${dmg === 0 ? ' zero' : ''}`}>{dmg}</b></span>
     </div>
   );
 }
