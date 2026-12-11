@@ -1,7 +1,7 @@
 {
   "name": "combo-master-tcg",
   "private": true,
-  "version": "0.102.0",
+  "version": "0.103.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "data": "tsx scripts/build-data.ts",
-    "sim": "tsx scripts/simulate.ts",
+    "sim": "bun scripts/simulate.ts",
     "presets": "tsx scripts/preset-report.ts",
     "table": "tsx scripts/import-card-table.ts",
     "faces": "bun scripts/import-card-faces.ts",

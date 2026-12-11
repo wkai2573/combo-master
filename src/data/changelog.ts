@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.103.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'change', text: '單機練習的中手電腦會估算連擊範圍對追擊的影響，進攻時也會更重視招式實際能擋下的傷害。' },
+    ],
+  },
+  {
     version: '0.102.0',
     date: '2026-12-11',
     items: [

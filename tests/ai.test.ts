@@ -640,13 +640,13 @@ describe('AI 決策：反擊步驟出招與收招保留', () => {
     // 對方出黑桃5 (combo 5)，對方手牌 4 張，我方手牌 4 張（handDelta = 0 < 2）
     // 我方候選卡：
     // c1: 梅花5 (combo 5，與對方相同連擊值，直接將範圍鎖在 5~5，逼退對手)
-    // c2: 黑桃1 (combo 1，範圍 1~5)
+    // c2: 梅花1 (combo 1，範圍 1~5)，但手牌沒有高攻的中間值可以接。
     const req: Request = {
       player: 1,
       title: '反擊步驟：選擇 1 張招式出招，或收招',
       options: [
         { key: 'c1', label: '梅花5', uid: 1, cardId: '梅花5' },
-        { key: 'c2', label: '黑桃1', uid: 2, cardId: '黑桃1' },
+        { key: 'c2', label: '梅花1', uid: 2, cardId: '梅花1' },
         { key: 'pass', label: '收招' },
       ],
       min: 1,
@@ -664,9 +664,9 @@ describe('AI 決策：反擊步驟出招與收招保留', () => {
         makePlayerView({
           hand: [
             { uid: 1, id: '梅花5', covered: false, counters: 0 },
-            { uid: 2, id: '黑桃1', covered: false, counters: 0 },
-            { uid: 3, id: '黑桃3', covered: false, counters: 0 },
-            { uid: 4, id: '黑桃2', covered: false, counters: 0 },
+            { uid: 2, id: '梅花1', covered: false, counters: 0 },
+            { uid: 3, id: '黑桃7', covered: false, counters: 0 },
+            { uid: 4, id: '紅心5', covered: false, counters: 0 },
           ],
         }),
       ],
@@ -822,13 +822,13 @@ function middleStuntCounter(normalId: string, stuntId: string, costId: string, t
 }
 
 describe('中手的特技出招', () => {
-  it('只有特技能造成 3 點預估傷害時進攻', () => {
-    const { req, view } = middleStuntCounter('黑桃3', '黑桃1', '梅花1', { def: 3 });
+  it('算入窄範圍的追擊收益後，只有特技能造成 3 點預估傷害時進攻', () => {
+    const { req, view } = middleStuntCounter('黑桃3', '黑桃1', '梅花1', { def: 6 });
     expect(botChoice(req, new Rng(42), view)).toEqual(['stunt']);
   });
 
   it('特技只能預估造成 2 點時收招，不計入範圍外或超過破格容量的後續出招', () => {
-    const { req, view } = middleStuntCounter('黑桃3', '黑桃1', '梅花1', { def: 4 });
+    const { req, view } = middleStuntCounter('黑桃3', '黑桃1', '梅花1', { def: 7 });
     view.players[1].hand.push(visibleCard('方塊2', 4), visibleCard('紅心3', 5));
     expect(botChoice(req, new Rng(42), view)).toEqual(['pass']);
   });
@@ -837,7 +837,7 @@ describe('中手的特技出招', () => {
     { stunt: '紅心7', cost: '方塊7', gain: 1, choice: 'c1' },
     { stunt: '黑桃1', cost: '梅花1', gain: 2, choice: 'stunt' },
   ])('普通招式已能造成 3 點傷害時，特技多打 $gain 點選 $choice', ({ stunt, cost, choice }) => {
-    const { req, view } = middleStuntCounter('黑桃3', stunt, cost, { def: 1 });
+    const { req, view } = middleStuntCounter('黑桃3', stunt, cost, { def: 4 });
     expect(botChoice(req, new Rng(42), view)).toEqual([choice]);
   });
 
@@ -860,7 +860,7 @@ describe('中手的特技出招', () => {
 
   it('優先支付範圍外的費用牌，留下能讓特技計畫達 3 點傷害的招式', () => {
     const { req, view, normal: inside, stunt: move, cost: outside } =
-      middleStuntCounter('地雷陷阱', '快速組裝', '捕熊陷阱', { def: 2 });
+      middleStuntCounter('地雷陷阱', '快速組裝', '捕熊陷阱', { def: 4 });
     view.players[1].moves = [visibleCard('黑桃1', 20)];
     view.players[0].moves = [visibleCard('黑桃4', 21)];
     req.stunt = { step: 'offer', choices: [{ move, costs: [inside, outside] }] };

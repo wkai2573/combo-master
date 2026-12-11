@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { presetDeck } from '../src/data/presetDecks';
-import { checkInvariants, playOut } from '../src/engine/bot';
+import { botChoice, checkInvariants, playOut } from '../src/engine/bot';
 import { Game } from '../src/engine/game';
 import { newCard, Z } from '../src/engine/ops';
 import { Rng } from '../src/engine/rng';
+import { viewFor } from '../src/engine/view';
 import { scenario } from './helpers';
 
 const counts = (g: Game): [number, number] => [0, 1].map((p) =>
@@ -151,6 +152,28 @@ describe('機器人決策模式壓測（playOut mode2 與跨模式）', () => {
       }
     }
   });
+});
+
+it.each([
+  ['intermediate', 'beginner'], ['veteran', 'intermediate'], ['veteran', 'beginner'],
+] as const)('%s 對 %s 用同一副預設牌組交換開局先後攻，兩場都正常完成', (higher, lower) => {
+  const charId = '刺客';
+  const cards = presetDeck(charId);
+  for (const first of [0, 1] as const) {
+    const game = new Game({ decks: [{ charId, cards }, { charId, cards }], first, seed: 7919 });
+    const played = playOut(game, new Rng(7919), [cards.length, cards.length], { modes: [higher, lower] });
+    expect(played.finished).toBe(true);
+    expect(game.state.openingFirst).toBe(first);
+    // 以相同桌面視角和亂數接到相應難度，重跑一次時出招紀錄應完全一致。
+    const replay = new Game({ decks: [{ charId, cards }, { charId, cards }], first, seed: 7919 });
+    const rng = new Rng(7919);
+    for (let step = 0; replay.pending && step < played.steps; step++) {
+      const req = replay.pending;
+      replay.submit(req.player, botChoice(req, rng, viewFor(replay, req.player), req.player === 0 ? higher : lower));
+    }
+    expect(replay.over).toBe(true);
+    expect(game.state.log).toEqual(replay.state.log);
+  }
 });
 
 describe('卡表更新批次（盛怒漩渦、狂戰）的對局壓測', () => {

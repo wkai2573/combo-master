@@ -293,9 +293,11 @@ function counterEvaluator(myView: PlayerView, oppView: PlayerView) {
       if (chainableCount < 3) chainAtk += next.atk;
       chainableCount++;
     }
+    // 雙方已有普通招式時，以範圍外的連擊值粗估追擊，不讀牌組頂。
+    const pursuitAttack = myLast !== null && oppLast !== null ? Math.round((8 - (high - low)) / 3) : 0;
     return {
       ...play, card, chainableCount,
-      projectedDamage: Math.max(0, myView.atk + card.atk + chainAtk - oppView.def),
+      projectedDamage: Math.max(0, myView.atk + card.atk + chainAtk + pursuitAttack - oppView.def),
       preventedDamage: Math.min(threat, card.def),
     };
   };
@@ -365,6 +367,8 @@ export function chooseCounterMove(req: Request, myView: PlayerView, oppView: Pla
       score = atkScore + defScore + compressionScore + pinBonus + chainableCount * 1.5;
     }
 
+    // 攻擊計畫仍要衡量實際能少受的傷害，多餘的防禦不加這一項。
+    score += 3 * Math.min(threat, candCard.def) + 1.6 * projectedDamage;
     if (score > bestScore) {
       bestScore = score;
       bestKey = move.key;

@@ -83,21 +83,18 @@ describe('單機練習', () => {
     expect(familiar.getState().view?.players[1].moves[0]?.id).toBe('順手牽羊');
   });
 
-  it.each([
-    { name: '新手', difficulty: 'beginner', opening: '黑桃5', extra: ['黑桃3', '黑桃4'] },
-    { name: '中手', difficulty: 'intermediate', opening: '梅花5', extra: ['幸運兔腳', '幸運兔腳'] },
-  ] as const)('$name 普通出招卡住後，在單機對局完成特技出招並捨棄費用', ({ difficulty, opening, extra }) => {
+  it('新手普通出招卡住後，在單機對局完成特技出招並捨棄費用', () => {
     vi.setSystemTime(6);
     // 依這個種子的起始手牌，玩家出 5，新手接 2，玩家再出 2 將範圍縮成單點。
     const mine = Array<string>(30).fill('方塊2');
-    mine[16] = opening;
+    mine[16] = '黑桃5';
     const theirs = Array<string>(30).fill('紅心7');
     theirs[23] = '黑桃2';
-    theirs[29] = extra[0];
-    theirs[25] = extra[1];
+    theirs[29] = '黑桃3';
+    theirs[25] = '黑桃4';
     theirs[16] = '黑桃9';
     theirs[8] = '梅花9';
-    const s = new LocalSession({ charId: '勇者', cards: mine }, { charId: '刺客', cards: theirs }, testReporter, difficulty);
+    const s = new LocalSession({ charId: '勇者', cards: mine }, { charId: '刺客', cards: theirs }, testReporter, 'beginner');
     sessions.push(s);
 
     playFirst(s);
@@ -118,8 +115,10 @@ describe('單機練習', () => {
     expect(s.getState().batch.frames.some(({ fx }) => fx.type === 'pass' && fx.player === 1)).toBe(true);
   });
 
-  it('老手從單機對局的開局難度接到反擊，並完成預判選中的特技', () => {
-    const s = start('veteran');
+  it.each([
+    ['中手', 'intermediate'], ['老手', 'veteran'],
+  ] as const)('%s 從單機對局的開局難度接到反擊，並完成評估選中的特技', (_name, difficulty) => {
+    const s = start(difficulty);
     playFirst(s);
     vi.advanceTimersByTime(900);
     playFirst(s);
