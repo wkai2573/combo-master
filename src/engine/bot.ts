@@ -1,10 +1,13 @@
 import { isExCardId } from '../data/exCards';
-import { smartChoice } from './ai';
+import { smartChoice, type BotDifficulty } from './ai';
 import { exZoneOf } from './effects';
 import { Game } from './game';
 import type { Rng } from './rng';
 import { type PlayerId, type Request, type ZoneName } from './types';
 import { viewFor, type GameView } from './view';
+
+export type { BotDifficulty } from './ai';
+export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'intermediate';
 
 const exZoneLabels = { exp: '經驗區', buff: '增益區', gear: '裝備區' };
 
@@ -20,9 +23,9 @@ export function randomResponse(req: Request, rng: Rng): string[] {
  * 若傳入桌面視角（view），使用遵守牌面可見性的啟發式決策 AI；
  * 若未傳入視角（測試或舊調用），平滑降級為原有的機率/隨機回應。
  */
-export function botChoice(req: Request, rng: Rng, view?: GameView): string[] {
+export function botChoice(req: Request, rng: Rng, view?: GameView, difficulty = DEFAULT_BOT_DIFFICULTY): string[] {
   if (view) {
-    const smart = smartChoice(req, view, rng);
+    const smart = smartChoice(req, view, rng, difficulty);
     if (smart !== null) return smart;
   }
   if (req.min === 0) {

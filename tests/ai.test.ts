@@ -42,6 +42,90 @@ function makeGameView(overrides: Partial<GameView> = {}): GameView {
   };
 }
 
+function visibleCard(id: string, uid: number, covered = false) {
+  return { uid, id, covered, counters: 0 };
+}
+
+function beginnerPrompt(hand: string[], mine: Partial<PlayerView> = {}, theirs: Partial<PlayerView> = {}) {
+  const cards = hand.map((id, index) => visibleCard(id, index + 1));
+  const view = makeGameView({ players: [makePlayerView(theirs), makePlayerView({ hand: cards, ...mine })] });
+  const req: Request = {
+    player: 1, title: '先手步驟：選擇 1 張招式出招', min: 1, max: 1, dropZone: 'moves',
+    options: cards.map(({ id, uid }) => ({ key: `c${uid}`, label: id, cardId: id, uid })),
+  };
+  return { req, view };
+}
+
+describe('新手的普通出招', () => {
+  it('先手選平均能多接一張的方向，即使起始招式的攻擊是 0', () => {
+    const { req, view } = beginnerPrompt(['梅花5', '黑桃7']);
+    expect(botChoice(req, new Rng(42), view, 'beginner')).toEqual(['c2']);
+  });
+
+  it('手牌連擊值為 1、2、3、5、8、9 時先出 1', () => {
+    const { req, view } = beginnerPrompt(['黑桃9', '黑桃8', '黑桃5', '黑桃3', '黑桃2', '黑桃1']);
+    expect(botChoice(req, new Rng(42), view, 'beginner')).toEqual(['c6']);
+  });
+
+  it.each([
+    { top: '黑桃1', choice: 'c2' },
+    { top: '黑桃9', choice: 'c1' },
+  ])('反擊時依對手最新的頂牌 $top 選擇能接續的方向', ({ top, choice }) => {
+    const { req, view } = beginnerPrompt(['黑桃2', '黑桃8'], {}, { moves: [visibleCard(top, 20)] });
+    req.title = '反擊步驟';
+    req.options.push({ key: 'pass', label: '收招' });
+    view.phase = '反擊';
+    expect(botChoice(req, new Rng(42), view, 'beginner')).toEqual([choice]);
+  });
+
+  it.each([
+    { limit: 1, choice: 'c2' },
+    { limit: 2, choice: 'c1' },
+  ])('反擊把本次出牌與後續重複連擊值一起算入破格容量 $limit', ({ limit, choice }) => {
+    const { req, view } = beginnerPrompt(['黑桃1', '黑桃4', '紅心4'], {
+      moves: [visibleCard('紅心1', 20)],
+      exp: [visibleCard('黑桃2', 21, true)],
+      breakCapacity: { used: 0, limit },
+    }, { moves: [visibleCard('黑桃9', 22)] });
+    req.title = '反擊步驟';
+    req.options.push({ key: 'pass', label: '收招' });
+    view.phase = '反擊';
+    expect(botChoice(req, new Rng(42), view, 'beginner')).toEqual([choice]);
+  });
+
+  it('不把提示中不能出的手牌算進固定範圍的後續出招', () => {
+    const { req, view } = beginnerPrompt(['黑桃2', '黑桃8', '黑桃3'], { exp: [visibleCard('黑桃1', 20)] });
+    req.options.pop();
+    expect(botChoice(req, new Rng(42), view, 'beginner')).toEqual(['c2']);
+  });
+
+  it('低值較多時選較高的並列招式，會計入自己的裏側經驗', () => {
+    const { req, view } = beginnerPrompt(['黑桃2', '黑桃8'], {
+      exp: [visibleCard('黑桃1', 20, true)],
+      discard: [visibleCard('黑桃5', 21)],
+    }, { discard: [visibleCard('紅心8', 22), visibleCard('紅心9', 23)] });
+    expect(botChoice(req, new Rng(7), view, 'beginner')).toEqual(['c2']);
+  });
+
+  it('高值較多時選較低的並列招式，同值在不同區各計一張', () => {
+    const { req, view } = beginnerPrompt(['黑桃2', '黑桃8'], {
+      exp: [visibleCard('黑桃1', 20), visibleCard('黑桃9', 21)],
+      discard: [visibleCard('黑桃9', 22)],
+    });
+    expect(botChoice(req, new Rng(42), view, 'beginner')).toEqual(['c1']);
+  });
+
+  it('高低張數相同時，在所有並列第一的牌中用可重現的亂數選擇', () => {
+    const { req, view } = beginnerPrompt(['黑桃2', '黑桃8'], {
+      exp: [visibleCard('紅心8', 20), visibleCard('黑桃5', 21)],
+      discard: [visibleCard('紅心2', 22)],
+    });
+    const pick = (seed: number) => botChoice(req, new Rng(seed), view, 'beginner')[0];
+    expect(new Set([0, 1, 2, 3, 4, 5].map(pick))).toEqual(new Set(['c1', 'c2']));
+    expect(pick(42)).toBe(pick(42));
+  });
+});
+
 describe('AI 決策：先手步驟出招', () => {
   const rng = new Rng(42);
 

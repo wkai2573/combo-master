@@ -2,16 +2,31 @@ import { KeywordText } from '../components/KeywordText';
 import { useMemo, useState } from 'react';
 import { getCharacter } from '../../data/cards';
 import { playableDecks, type DeckEntry } from '../../deck/storage';
+import { DEFAULT_BOT_DIFFICULTY, type BotDifficulty } from '../../engine/bot';
 import { GuestSession, HostSession, LocalSession, type Session } from '../../net/session';
 
 export type LobbyMode = 'host' | 'join' | 'practice';
 
 const TITLE: Record<LobbyMode, string> = { host: '建立房間', join: '加入房間', practice: '單機練習' };
+const DIFFICULTY_KEY = 'lianji.practiceDifficulty';
+
+function practiceDifficulty(value: string | null): BotDifficulty {
+  return value === 'beginner' ? value : DEFAULT_BOT_DIFFICULTY;
+}
+
+function lastPracticeDifficulty(): BotDifficulty {
+  try {
+    return practiceDifficulty(localStorage.getItem(DIFFICULTY_KEY));
+  } catch {
+    return DEFAULT_BOT_DIFFICULTY;
+  }
+}
 
 export function Lobby({ mode, onStart, onBack }: { mode: LobbyMode; onStart: (s: Session) => void; onBack: () => void }) {
   const decks = useMemo(playableDecks, []);
   const [deckId, setDeckId] = useState(decks[0]?.id ?? '');
   const [oppId, setOppId] = useState('random');
+  const [difficulty, setDifficulty] = useState(lastPracticeDifficulty);
   const [code, setCode] = useState('');
   const deck: DeckEntry | undefined = decks.find((d) => d.id === deckId);
   const ch = deck ? getCharacter(deck.charId) : undefined;
@@ -23,7 +38,13 @@ export function Lobby({ mode, onStart, onBack }: { mode: LobbyMode; onStart: (s:
     else if (mode === 'join') onStart(new GuestSession(code, payload));
     else {
       const opp = oppId === 'random' ? decks[Math.floor(Math.random() * decks.length)] : decks.find((d) => d.id === oppId)!;
-      onStart(new LocalSession(payload, { charId: opp.charId, cards: opp.cards }));
+      const session = new LocalSession(payload, { charId: opp.charId, cards: opp.cards }, undefined, difficulty);
+      try {
+        localStorage.setItem(DIFFICULTY_KEY, difficulty);
+      } catch {
+        // 瀏覽器無法儲存偏好時，這場練習仍可開始。
+      }
+      onStart(session);
     }
   };
 
@@ -48,13 +69,22 @@ export function Lobby({ mode, onStart, onBack }: { mode: LobbyMode; onStart: (s:
           </div>
         )}
         {mode === 'practice' && (
-          <label style={{ display: 'grid', gap: 4 }}>
-            <span>對手牌組</span>
-            <select value={oppId} onChange={(e) => setOppId(e.target.value)}>
-              <option value="random">隨機</option>
-              {decks.map((d) => <option key={d.id} value={d.id}>{d.name}（{d.charId}）</option>)}
-            </select>
-          </label>
+          <>
+            <label style={{ display: 'grid', gap: 4 }}>
+              <span>對手牌組</span>
+              <select value={oppId} onChange={(e) => setOppId(e.target.value)}>
+                <option value="random">隨機</option>
+                {decks.map((d) => <option key={d.id} value={d.id}>{d.name}（{d.charId}）</option>)}
+              </select>
+            </label>
+            <label style={{ display: 'grid', gap: 4 }}>
+              <span>對手難度</span>
+              <select value={difficulty} onChange={(e) => setDifficulty(practiceDifficulty(e.target.value))}>
+                <option value="beginner">新手</option>
+                <option value="intermediate">中手</option>
+              </select>
+            </label>
+          </>
         )}
         {mode === 'join' && (
           <label style={{ display: 'grid', gap: 4 }}>

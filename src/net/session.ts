@@ -1,6 +1,6 @@
 import { getCard } from '../data/cards';
 import { validateDeck } from '../deck/validate';
-import { botChoice } from '../engine/bot';
+import { botChoice, DEFAULT_BOT_DIFFICULTY, type BotDifficulty } from '../engine/bot';
 import type { CheatSnapshot, CheatZone } from '../engine/cheat';
 import { Rng } from '../engine/rng';
 import { matchesFrame, resolveText, type TutorialChapter, type TutorialEnding, type TutorialProgress } from '../tutorial/script';
@@ -211,7 +211,12 @@ export class LocalSession extends Base {
     closed: () => this.closed,
   });
 
-  constructor(mine: DeckPayload, theirs: DeckPayload, reporter: RecordReporter = defaultRecordReporter()) {
+  constructor(
+    mine: DeckPayload,
+    theirs: DeckPayload,
+    reporter: RecordReporter = defaultRecordReporter(),
+    private readonly difficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY,
+  ) {
     super(reporter);
     this.match = new Match([mine, theirs]);
     this.sync(this.match.flush());
@@ -243,7 +248,7 @@ export class LocalSession extends Base {
       this.timer = setTimeout(() => {
         if (this.closed || m.pending?.player !== 1) return;
         const view = this.botView ?? m.snapshot()[1].view;
-        const r = m.submit(1, botChoice(m.pending, this.rng, view));
+        const r = m.submit(1, botChoice(m.pending, this.rng, view, this.difficulty));
         if (r.error) throw new Error(`機器人的出招不合法：${r.error}`);
         this.sync(r.update);
       }, 900);

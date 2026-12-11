@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.99.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'add', text: '單機練習可選新手或中手，並記住上次開局的難度。新手會依連擊值盡量打出手上的普通招式。' },
+    ],
+  },
+  {
     version: '0.98.3',
     date: '2026-12-11',
     items: [

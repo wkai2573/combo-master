@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { presetDeck } from '../src/data/presetDecks';
+import type { BotDifficulty } from '../src/engine/bot';
 import { LocalSession } from '../src/net/session';
 import type { BattleRecord } from '../src/stats/records';
 import type { RecordReporter } from '../src/stats/reporter';
@@ -30,10 +31,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function start() {
+function start(difficulty?: BotDifficulty) {
   const s = new LocalSession(
     { charId: '勇者', cards: presetDeck('勇者') }, { charId: '刺客', cards: presetDeck('刺客') },
-    testReporter,
+    testReporter, difficulty,
   );
   sessions.push(s);
   return s;
@@ -70,6 +71,16 @@ describe('單機練習', () => {
     expect(s.getState().batch.id).toBe(id);
     vi.advanceTimersByTime(1);
     expect(s.getState().batch.id).toBeGreaterThan(id);
+  });
+
+  it('用開局選定的難度決定電腦實際打出的招式', () => {
+    const newcomer = start('beginner');
+    const familiar = start();
+    playFirst(newcomer);
+    playFirst(familiar);
+    vi.advanceTimersByTime(900);
+    expect(newcomer.getState().view?.players[1].moves[0]?.id).toBe('快速組裝');
+    expect(familiar.getState().view?.players[1].moves[0]?.id).toBe('順手牽羊');
   });
 
   it('連續作弊不會讓機器人一直等', () => {

@@ -1,7 +1,10 @@
 import { getCard } from '../data/cards';
+import { chooseBeginnerMove } from './beginner';
 import type { Rng } from './rng';
 import type { Request } from './types';
 import type { GameView, PlayerView } from './view';
+
+export type BotDifficulty = 'beginner' | 'intermediate';
 
 /**
  * 啟發式決策 AI（單機練習用）：
@@ -377,19 +380,26 @@ export function chooseCounterMove(req: Request, myView: PlayerView, oppView: Pla
  * 傳入當前提示請求、桌面視角與亂數生成器，回傳選擇的 key 陣列。
  * 若非可識別的智慧場景，回傳 null 以退回基礎隨機回應。
  */
-export function smartChoice(req: Request, view: GameView, rng: Rng): string[] | null {
+export function smartChoice(req: Request, view: GameView, rng: Rng, difficulty: BotDifficulty): string[] | null {
   const myPlayer = req.player;
   const oppPlayer = myPlayer === 0 ? 1 : 0;
   const myView = view.players[myPlayer];
   const oppView = view.players[oppPlayer];
+  const opening = isOpeningStep(req, view);
+  const counter = isCounterStep(req);
+
+  if (difficulty === 'beginner' && (opening || counter)) {
+    const move = chooseBeginnerMove(req, myView, oppView, rng);
+    if (move !== null) return [move];
+  }
 
   // 1. 先手步驟出招
-  if (isOpeningStep(req, view)) {
+  if (opening) {
     return chooseOpeningMove(req, myView);
   }
 
   // 2. 反擊步驟出招或收招
-  if (isCounterStep(req)) {
+  if (counter) {
     return chooseCounterMove(req, myView, oppView);
   }
 
