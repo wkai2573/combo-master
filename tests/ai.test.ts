@@ -162,7 +162,7 @@ describe('新手的特技出招', () => {
     const req: Request = {
       player: 1, title: '選擇特技費用', min: 1, max: 1,
       options: [cardOption('c5', '紅心4'), cardOption('c6', '木棍'), { key: 'cancel', label: '取消' }],
-      stunt: { step: 'cost' },
+      stunt: { step: 'cost', move: cardOption('c4', '黑桃4') },
     };
     expect(botChoice(req, new Rng(42), makeGameView({ phase: '反擊' }), 'beginner')).toEqual(['c6']);
   });
@@ -802,6 +802,75 @@ describe('AI 決策：反擊步驟出招與收招保留', () => {
     const choice = botChoice(req, rng, view);
     // 策略 A 下，梅花7 的開口寬度 (4) 享有 openWidthBonus 加分，優於黑桃4 (寬度 1)
     expect(choice).toEqual(['c1']);
+  });
+});
+
+function middleStuntCounter(normalId: string, stuntId: string, costId: string, theirs: Partial<PlayerView>) {
+  const mine = [normalId, stuntId, costId].map((id, index) => visibleCard(id, index + 1));
+  const [normal, stunt, cost] = mine.map(({ id, uid }) => ({ key: `c${uid}`, label: id, cardId: id, uid }));
+  const req: Request = {
+    player: 1, title: '反擊步驟', min: 1, max: 1, dropZone: 'moves',
+    options: [normal, { key: 'stunt', label: '特技出招' }, { key: 'pass', label: '收招' }],
+    stunt: { step: 'offer', choices: [{ move: stunt, costs: [cost] }] },
+  };
+  const view = makeGameView({ phase: '反擊', players: [
+    makePlayerView({ moves: [visibleCard(normalId, 20)], ...theirs }),
+    makePlayerView({ hand: mine, moves: [visibleCard(normalId, 21)] }),
+  ] });
+  return { req, view, normal, stunt, cost };
+}
+
+describe('中手的特技出招', () => {
+  it('只有特技能造成 3 點預估傷害時進攻', () => {
+    const { req, view } = middleStuntCounter('黑桃3', '黑桃1', '梅花1', { def: 3 });
+    expect(botChoice(req, new Rng(42), view)).toEqual(['stunt']);
+  });
+
+  it('特技只能預估造成 2 點時收招，不計入範圍外或超過破格容量的後續出招', () => {
+    const { req, view } = middleStuntCounter('黑桃3', '黑桃1', '梅花1', { def: 4 });
+    view.players[1].hand.push(visibleCard('方塊2', 4), visibleCard('紅心3', 5));
+    expect(botChoice(req, new Rng(42), view)).toEqual(['pass']);
+  });
+
+  it.each([
+    { stunt: '紅心7', cost: '方塊7', gain: 1, choice: 'c1' },
+    { stunt: '黑桃1', cost: '梅花1', gain: 2, choice: 'stunt' },
+  ])('普通招式已能造成 3 點傷害時，特技多打 $gain 點選 $choice', ({ stunt, cost, choice }) => {
+    const { req, view } = middleStuntCounter('黑桃3', stunt, cost, { def: 1 });
+    expect(botChoice(req, new Rng(42), view)).toEqual([choice]);
+  });
+
+  it.each([
+    { incoming: 3, choice: 'pass' },
+    { incoming: 4, choice: 'stunt' },
+  ])('進攻不可行且只有特技能減傷時，受到 $incoming 點選 $choice', ({ incoming, choice }) => {
+    const { req, view } = middleStuntCounter('方塊2', '黑桃7', '紅心7', { atk: incoming, def: 20 });
+    expect(botChoice(req, new Rng(42), view)).toEqual([choice]);
+  });
+
+  it.each([
+    { stunt: '梅花7', cost: '紅心7', incoming: 7, choice: 'c1' },
+    { stunt: '方塊6', cost: '紅心6', incoming: 7, choice: 'stunt' },
+    { stunt: '黑桃7', cost: '紅心7', incoming: 4, choice: 'c1' },
+  ])('普通招式已能擋 4 點時，依 $stunt 實際多擋的傷害選 $choice', ({ stunt, cost, incoming, choice }) => {
+    const { req, view } = middleStuntCounter('黑桃3', stunt, cost, { atk: incoming, def: 20 });
+    expect(botChoice(req, new Rng(42), view)).toEqual([choice]);
+  });
+
+  it('優先支付範圍外的費用牌，留下能讓特技計畫達 3 點傷害的招式', () => {
+    const { req, view, normal: inside, stunt: move, cost: outside } =
+      middleStuntCounter('地雷陷阱', '快速組裝', '捕熊陷阱', { def: 2 });
+    view.players[1].moves = [visibleCard('黑桃1', 20)];
+    view.players[0].moves = [visibleCard('黑桃4', 21)];
+    req.stunt = { step: 'offer', choices: [{ move, costs: [inside, outside] }] };
+
+    expect(botChoice(req, new Rng(42), view)).toEqual(['stunt']);
+    const costReq: Request = {
+      player: 1, title: '選擇特技費用', min: 1, max: 1,
+      options: [inside, outside, { key: 'cancel', label: '取消' }],
+      stunt: { step: 'cost', move },
+    };
+    expect(botChoice(costReq, new Rng(42), view)).toEqual(['c3']);
   });
 });
 

@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.101.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'add', text: '單機練習的中手電腦會比較普通招式和特技的攻防收益，再決定是否多花一張手牌出特技。' },
+    ],
+  },
+  {
     version: '0.100.0',
     date: '2026-12-11',
     items: [

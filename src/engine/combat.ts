@@ -448,7 +448,7 @@ function* chooseStunt(g: GameCtx, p: PlayerId): Gen<[CardInst, CardInst] | undef
   const [costKey] = yield* ask(g, {
     player: p, title: `特技出招：選擇要為「${data(card).name}」捨棄的${payment}`, min: 1, max: 1,
     options: [...costs.map((c) => cardOpt(c, p)), cancel],
-    stunt: { step: 'cost' },
+    stunt: { step: 'cost', move: cardOpt(card, p) },
   });
   const cost = costs.find((c) => `c${c.uid}` === costKey);
   if (!cost) return;

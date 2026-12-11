@@ -98,7 +98,8 @@ export interface StuntOption {
 
 export type StuntPrompt =
   | { step: 'offer' | 'move'; choices: StuntOption[] }
-  | { step: 'cost' | 'confirm' };
+  | { step: 'cost'; move: Opt }
+  | { step: 'confirm' };
 
 export interface Request {
   player: PlayerId;

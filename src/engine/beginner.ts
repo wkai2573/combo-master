@@ -1,7 +1,8 @@
 import { getCard } from '../data/cards';
 import { moveRules } from './effects';
 import type { Rng } from './rng';
-import type { Opt, Request } from './types';
+import type { StuntPlay } from './stuntChoice';
+import type { Opt, Request, StuntOption } from './types';
 import type { PlayerView } from './view';
 
 export function chooseBeginnerMove(req: Request, mine: PlayerView, theirs: PlayerView, rng: Rng): string | null {
@@ -60,27 +61,13 @@ function isNonMove({ cardId }: Opt): boolean {
   return !!cardId && getCard(cardId).kind !== 'move';
 }
 
-export function chooseBeginnerStunt(req: Request): string[] | null {
-  switch (req.stunt?.step) {
-    case 'offer':
-      return ['stunt'];
-    case 'move': {
-      const { choices } = req.stunt;
-      const nonMoveCosts = choices.filter(({ costs }) => costs.some(isNonMove));
-      const pool = nonMoveCosts.length > 0 ? nonMoveCosts : choices;
-      const best = pool.reduce((lower, option) =>
-        getCard(option.move.cardId!).combo < getCard(lower.move.cardId!).combo ? option : lower,
-      );
-      return [best.move.key];
-    }
-    case 'cost': {
-      const costs = req.options.filter(({ cardId }) => cardId);
-      const payment = costs.find(isNonMove) ?? costs[0];
-      return [payment.key];
-    }
-    case 'confirm':
-      return ['confirm-stunt'];
-    default:
-      return null;
-  }
+export function chooseBeginnerStunt(choices: StuntOption[]): StuntPlay | undefined {
+  if (choices.length === 0) return;
+  const nonMoveCosts = choices.filter(({ costs }) => costs.some(isNonMove));
+  const pool = nonMoveCosts.length > 0 ? nonMoveCosts : choices;
+  const { move, costs } = pool.reduce((lower, option) =>
+    getCard(option.move.cardId!).combo < getCard(lower.move.cardId!).combo ? option : lower,
+  );
+  const cost = costs.find(isNonMove) ?? costs[0];
+  return cost && { move, cost };
 }
