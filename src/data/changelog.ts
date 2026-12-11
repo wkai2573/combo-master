@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.102.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'add', text: '單機練習可選老手。老手會推估對手如何反擊，衡量下一次接招、保留手牌與牌組歸零的風險。' },
+    ],
+  },
+  {
     version: '0.101.0',
     date: '2026-12-11',
     items: [

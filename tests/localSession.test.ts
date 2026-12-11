@@ -118,6 +118,24 @@ describe('單機練習', () => {
     expect(s.getState().batch.frames.some(({ fx }) => fx.type === 'pass' && fx.player === 1)).toBe(true);
   });
 
+  it('老手從單機對局的開局難度接到反擊，並完成預判選中的特技', () => {
+    const s = start('veteran');
+    playFirst(s);
+    vi.advanceTimersByTime(900);
+    playFirst(s);
+    vi.advanceTimersByTime(4 * 900);
+
+    const spent = s.getState().batch.frames.find(({ fx, view }) =>
+      fx.type === 'play' && fx.player === 1 && view.players[1].stunt.some(({ uid }) => uid === fx.uid),
+    );
+    expect(spent?.view.players[1]).toMatchObject({
+      moves: [{ id: '順手牽羊' }],
+      stunt: [{ id: '快速組裝' }],
+      discard: [{ id: '毒藥' }],
+      breakCapacity: { used: 1, limit: 1 },
+    });
+  });
+
   it('連續作弊不會讓機器人一直等', () => {
     const s = start();
     playFirst(s);

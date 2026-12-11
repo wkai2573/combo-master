@@ -2,11 +2,12 @@ import { getCard } from '../data/cards';
 import { chooseBeginnerMove, chooseBeginnerStunt } from './beginner';
 import { moveRules } from './effects';
 import type { Rng } from './rng';
-import { chooseStuntResponse, type StuntPlay } from './stuntChoice';
+import { chooseStuntResponse, stuntPlays, type StuntPlay } from './stuntChoice';
 import type { Opt, Request, StuntOption } from './types';
+import { chooseVeteranMove, chooseVeteranStunt } from './veteran';
 import type { GameView, PlayerView } from './view';
 
-export type BotDifficulty = 'beginner' | 'intermediate';
+export type BotDifficulty = 'beginner' | 'intermediate' | 'veteran';
 
 /**
  * 啟發式決策 AI（單機練習用）：
@@ -300,10 +301,6 @@ function counterEvaluator(myView: PlayerView, oppView: PlayerView) {
   };
 }
 
-function stuntPlays(choices: StuntOption[]): StuntPlay[] {
-  return choices.flatMap(({ move, costs }) => costs.map((cost) => ({ move, cost })));
-}
-
 function chooseIntermediateStunt(choices: StuntOption[], mine: PlayerView, theirs: PlayerView): StuntPlay | undefined {
   const plays = stuntPlays(choices).map(counterEvaluator(mine, theirs));
   const offense = plays.sort((a, b) => b.projectedDamage - a.projectedDamage)[0];
@@ -397,9 +394,12 @@ export function smartChoice(req: Request, view: GameView, rng: Rng, difficulty: 
       if (counter && req.stunt?.step === 'offer') return ['stunt'];
     }
   }
+  if (difficulty === 'veteran' && (opening || counter)) return chooseVeteranMove(req, myView, oppView, opening);
   const stunt = chooseStuntResponse(req, difficulty === 'beginner'
     ? chooseBeginnerStunt
-    : (choices) => chooseIntermediateStunt(choices, myView, oppView));
+    : (choices) => difficulty === 'veteran'
+      ? chooseVeteranStunt(choices, myView, oppView)
+      : chooseIntermediateStunt(choices, myView, oppView));
   if (stunt !== null) return stunt;
 
   // 1. 先手步驟出招

@@ -11,7 +11,7 @@ const TITLE: Record<LobbyMode, string> = { host: '建立房間', join: '加入�
 const DIFFICULTY_KEY = 'lianji.practiceDifficulty';
 
 function practiceDifficulty(value: string | null): BotDifficulty {
-  return value === 'beginner' ? value : DEFAULT_BOT_DIFFICULTY;
+  return value === 'beginner' || value === 'veteran' ? value : DEFAULT_BOT_DIFFICULTY;
 }
 
 function lastPracticeDifficulty(): BotDifficulty {
@@ -82,6 +82,7 @@ export function Lobby({ mode, onStart, onBack }: { mode: LobbyMode; onStart: (s:
               <select value={difficulty} onChange={(e) => setDifficulty(practiceDifficulty(e.target.value))}>
                 <option value="beginner">新手</option>
                 <option value="intermediate">中手</option>
+                <option value="veteran">老手</option>
               </select>
             </label>
           </>

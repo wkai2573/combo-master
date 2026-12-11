@@ -5,6 +5,10 @@ export interface StuntPlay {
   cost: Opt;
 }
 
+export function stuntPlays(choices: StuntOption[]): StuntPlay[] {
+  return choices.flatMap(({ move, costs }) => costs.map((cost) => ({ move, cost })));
+}
+
 export function chooseStuntResponse(
   req: Request,
   choose: (choices: StuntOption[]) => StuntPlay | undefined,

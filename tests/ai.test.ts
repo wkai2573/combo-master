@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { botChoice } from '../src/engine/bot';
 import { Rng } from '../src/engine/rng';
 import type { Opt, Request } from '../src/engine/types';
-import type { GameView, PlayerView } from '../src/engine/view';
+import { viewFor, type GameView, type PlayerView } from '../src/engine/view';
+import { pick, scenario } from './helpers';
 
 function makePlayerView(overrides: Partial<PlayerView> = {}): PlayerView {
   return {
@@ -871,6 +872,86 @@ describe('中手的特技出招', () => {
       stunt: { step: 'cost', move },
     };
     expect(botChoice(costReq, new Rng(42), view)).toEqual(['c3']);
+  });
+});
+
+describe('老手的戰鬥預判', () => {
+  it('首動收招能直接結算並確定取勝時，收招保留手牌', () => {
+    const { req, view } = beginnerPrompt(['黑桃9'], { atk: 5 }, { deckCount: 4, moves: [visibleCard('黑桃6', 20)] });
+    req.options.push({ key: 'pass', label: '收招' });
+    view.phase = '反擊';
+    expect(botChoice({ ...req, title: '反擊步驟', passSkipsPursuit: true }, new Rng(42), view, 'veteran')).toEqual(['pass']);
+  });
+
+  it('對手手牌張數會影響先手對反擊及我方下一次接招的預判', () => {
+    const { req, view } = beginnerPrompt(['黑桃1', '梅花3', '黑桃2']);
+    const choose = () => botChoice(req, new Rng(42), view, 'veteran');
+    expect(choose()).toEqual(['c1']);
+    view.players[0].hand = [40, 41].map((uid) => ({ ...visibleCard('黑桃5', uid), id: null }));
+    expect(choose()).toEqual(['c3']);
+  });
+
+  it('預判對手沒牌可接時，辨認嘲諷仍能讓自己打出下一招', () => {
+    const { req, view } = beginnerPrompt(['黑桃1', '嘲諷'], {
+      exp: [visibleCard('紅心2', 10), visibleCard('方塊4', 11)],
+    }, { deckCount: 7 });
+    expect(botChoice(req, new Rng(42), view, 'veteran')).toEqual(['c2']);
+  });
+
+  it('牌組只剩一張且可安全直接結算時，收招避開追擊歸零', () => {
+    const { req, view } = beginnerPrompt(['黑桃9'], { deckCount: 1, def: 2 }, {
+      atk: 1, moves: [visibleCard('黑桃6', 20)],
+    });
+    req.options.push({ key: 'pass', label: '收招' });
+    view.phase = '反擊';
+    expect(botChoice({ ...req, passSkipsPursuit: true }, new Rng(42), view, 'veteran')).toEqual(['pass']);
+  });
+
+  it('直接收招必敗時用仍能減傷並威脅對方牌組的招式反擊', () => {
+    const { req, view } = beginnerPrompt(['黑桃1', '黑桃9'], { deckCount: 4 }, {
+      atk: 4, deckCount: 5, moves: [visibleCard('黑桃4', 20)],
+    });
+    req.options.push({ key: 'pass', label: '收招' });
+    view.phase = '反擊';
+    expect(botChoice({ ...req, passSkipsPursuit: true }, new Rng(42), view, 'veteran')).toEqual(['c2']);
+  });
+
+  it('普通與特技都能打出同一張牌且範圍相同時，使用普通出招保留費用牌', () => {
+    const { req, view, normal, cost } = middleStuntCounter('黑桃3', '梅花3', '紅心3', { passed: true });
+    req.stunt = { step: 'offer', choices: [{ move: normal, costs: [cost] }] };
+    expect(botChoice(req, new Rng(42), view, 'veteran')).toEqual(['c1']);
+  });
+
+  it('評估特技費用時，保留原有範圍裡可以接出的關鍵手牌', () => {
+    const { view, normal, stunt, cost } = middleStuntCounter('地雷陷阱', '快速組裝', '捕熊陷阱', { passed: true, def: 2 });
+    view.players[1].moves = [visibleCard('方塊2', 22)];
+    view.players[0].moves = [visibleCard('黑桃4', 23)];
+    const req: Request = {
+      player: 1, title: '選擇特技費用', min: 1, max: 1,
+      options: [normal, cost, { key: 'cancel', label: '取消' }],
+      stunt: { step: 'cost', move: stunt },
+    };
+    expect(botChoice(req, new Rng(42), view, 'veteran')).toEqual(['c3']);
+  });
+
+  it('只替換隱藏的手牌、裏側經驗、怒氣與牌組牌面，不會改變同一提示的選擇', () => {
+    const from = (hidden: string) => scenario({
+      singlePhase: true,
+      p0: { hand: ['黑桃5', hidden], exp: [hidden], rage: [hidden], deck: Array(20).fill(hidden) },
+      p1: { hand: ['黑桃1', '梅花3', '黑桃2'], deck: Array(20).fill(hidden), rage: [hidden] },
+    });
+    const a = from('方塊1');
+    const b = from('方塊9');
+    for (const game of [a, b]) {
+      game.state.players[0].zones.exp[0].covered = true;
+      pick(game, '黑桃5');
+    }
+    const first = viewFor(a, 1, false);
+    const second = viewFor(b, 1, false);
+    expect(first.prompt?.passSkipsPursuit).toBe(true);
+    expect(first).toEqual(second);
+    expect(botChoice(first.prompt!, new Rng(42), first, 'veteran'))
+      .toEqual(botChoice(second.prompt!, new Rng(42), second, 'veteran'));
   });
 });
 

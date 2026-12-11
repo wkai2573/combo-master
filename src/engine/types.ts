@@ -113,6 +113,8 @@ export interface Request {
   dropZone?: DropZone;
   /** 回應者可見的特技出招步驟與合法組合 */
   stunt?: StuntPrompt;
+  /** 後攻方這次收招會直接進入傷害計算 */
+  passSkipsPursuit?: boolean;
 }
 
 export interface DeckSpec {
