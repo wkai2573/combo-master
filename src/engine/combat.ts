@@ -7,7 +7,7 @@ import { canPay, pay } from './cost';
 import { drawByEffect, fire, fireDiscarded, fireEach, moveRules, query } from './effects';
 import { NO_MOVE_RULES } from './effectKit';
 import { checkWin } from './win';
-import { other, type CardInst, type PlayerId } from './types';
+import { other, type CardInst, type PlayerId, type StuntOption } from './types';
 
 // ───────────────────────── 範圍內／可出招判定 ─────────────────────────
 
@@ -423,13 +423,23 @@ function stuntCosts(g: GameCtx, p: PlayerId, card: CardInst): CardInst[] {
   });
 }
 
-function* chooseStunt(g: GameCtx, p: PlayerId, candidates: CardInst[]): Gen<[CardInst, CardInst] | undefined> {
+function stuntOptions(g: GameCtx, p: PlayerId): StuntOption[] {
+  return Z(g, p, 'hand').flatMap((card) => {
+    const costs = stuntCosts(g, p, card);
+    return costs.length ? [{ move: cardOpt(card, p), costs: costs.map((cost) => cardOpt(cost, p)) }] : [];
+  });
+}
+
+function* chooseStunt(g: GameCtx, p: PlayerId): Gen<[CardInst, CardInst] | undefined> {
+  const choices = stuntOptions(g, p);
+  if (choices.length === 0) return;
   const cancel = { key: 'cancel', label: '取消' };
   const [cardKey] = yield* ask(g, {
     player: p, title: '特技出招：選擇要打出的招式', min: 1, max: 1, dropZone: 'stunt',
-    options: [...candidates.map((c) => cardOpt(c, p)), cancel],
+    options: [...choices.map(({ move }) => move), cancel],
+    stunt: { step: 'move', choices },
   });
-  const card = candidates.find((c) => `c${c.uid}` === cardKey);
+  const card = Z(g, p, 'hand').find((c) => `c${c.uid}` === cardKey);
   if (!card) return;
   const costs = stuntCosts(g, p, card);
   if (costs.length === 0) return;
@@ -438,12 +448,14 @@ function* chooseStunt(g: GameCtx, p: PlayerId, candidates: CardInst[]): Gen<[Car
   const [costKey] = yield* ask(g, {
     player: p, title: `特技出招：選擇要為「${data(card).name}」捨棄的${payment}`, min: 1, max: 1,
     options: [...costs.map((c) => cardOpt(c, p)), cancel],
+    stunt: { step: 'cost' },
   });
   const cost = costs.find((c) => `c${c.uid}` === costKey);
   if (!cost) return;
   const [confirmed] = yield* ask(g, {
     player: p, title: `捨棄「${data(cost).name}」，打出特技「${data(card).name}」？`, min: 1, max: 1,
     options: [{ key: 'confirm-stunt', label: '確認特技出招' }, cancel],
+    stunt: { step: 'confirm' },
   });
   if (confirmed === 'confirm-stunt' && stuntCosts(g, p, card).includes(cost)) return [cost, card];
 }
@@ -451,13 +463,14 @@ function* chooseStunt(g: GameCtx, p: PlayerId, candidates: CardInst[]): Gen<[Car
 function* counter(g: GameCtx, p: PlayerId, previous: CardInst | undefined): Gen<CardInst | undefined> {
   while (true) {
     const normal = playables(g, p);
-    const stunts = Z(g, p, 'hand').filter((card) => stuntCosts(g, p, card).length > 0);
+    const stunts = stuntOptions(g, p);
     if (normal.length === 0 && stunts.length === 0) return;
     const target = previous?.zone === 'stunt' ? `（上一招「${data(previous).name}」）` : '';
     const [key] = yield* ask(g, {
       player: p,
       title: `反擊步驟${target}：選擇 1 張招式出招、或收招`,
       min: 1, max: 1, dropZone: 'moves',
+      ...(stunts.length > 0 && { stunt: { step: 'offer', choices: stunts } as const }),
       options: [
         ...normal.map((c) => cardOpt(c, p)),
         ...(stunts.length > 0 ? [{ key: 'stunt', label: '特技出招' }] : []),
@@ -466,7 +479,7 @@ function* counter(g: GameCtx, p: PlayerId, previous: CardInst | undefined): Gen<
     });
     if (key === 'pass') return;
     if (key === 'stunt' && stunts.length > 0) {
-      const pair = yield* chooseStunt(g, p, stunts);
+      const pair = yield* chooseStunt(g, p);
       if (!pair) continue;
       const [cost, card] = pair;
       discard(g, cost);

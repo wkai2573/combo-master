@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.100.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'add', text: '單機練習的新手電腦在普通出招卡住時，會捨棄手牌使用合法特技。' },
+    ],
+  },
+  {
     version: '0.99.0',
     date: '2026-12-11',
     items: [

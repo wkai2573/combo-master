@@ -83,6 +83,38 @@ describe('單機練習', () => {
     expect(familiar.getState().view?.players[1].moves[0]?.id).toBe('順手牽羊');
   });
 
+  it('新手普通出招卡住後，在單機對局完成特技出招並捨棄費用', () => {
+    vi.setSystemTime(6);
+    // 依這個種子的起始手牌，玩家出 5，新手接 2，玩家再出 2 將範圍縮成單點。
+    const mine = Array<string>(30).fill('方塊2');
+    mine[16] = '黑桃5';
+    const theirs = Array<string>(30).fill('紅心7');
+    theirs[23] = '黑桃2';
+    theirs[29] = '黑桃3';
+    theirs[25] = '黑桃4';
+    theirs[16] = '黑桃9';
+    theirs[8] = '梅花9';
+    const s = new LocalSession({ charId: '勇者', cards: mine }, { charId: '刺客', cards: theirs }, testReporter, 'beginner');
+    sessions.push(s);
+
+    playFirst(s);
+    vi.advanceTimersByTime(900);
+    expect(s.getState().view?.players[1].moves.map((c) => c.id)).toEqual(['黑桃2']);
+    playFirst(s);
+    vi.advanceTimersByTime(4 * 900);
+
+    const view = s.getState().view!;
+    const cpu = view.players[1];
+    expect(cpu.stunt.map((c) => c.id)).toEqual(['黑桃9']);
+    expect(cpu.discard.map((c) => c.id)).toEqual(['梅花9']);
+    expect(cpu.moves.map((c) => c.id)).toEqual(['黑桃2']);
+    expect(cpu.breakCapacity).toEqual({ used: 1, limit: 1 });
+    expect(view.prompt?.options.map((o) => o.label)).toContain('方塊2');
+
+    playFirst(s);
+    expect(s.getState().batch.frames.some(({ fx }) => fx.type === 'pass' && fx.player === 1)).toBe(true);
+  });
+
   it('連續作弊不會讓機器人一直等', () => {
     const s = start();
     playFirst(s);

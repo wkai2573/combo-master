@@ -1,5 +1,5 @@
 import { getCard } from '../data/cards';
-import { chooseBeginnerMove } from './beginner';
+import { chooseBeginnerMove, chooseBeginnerStunt } from './beginner';
 import type { Rng } from './rng';
 import type { Request } from './types';
 import type { GameView, PlayerView } from './view';
@@ -388,9 +388,13 @@ export function smartChoice(req: Request, view: GameView, rng: Rng, difficulty: 
   const opening = isOpeningStep(req, view);
   const counter = isCounterStep(req);
 
-  if (difficulty === 'beginner' && (opening || counter)) {
-    const move = chooseBeginnerMove(req, myView, oppView, rng);
-    if (move !== null) return [move];
+  if (difficulty === 'beginner') {
+    if (opening || counter) {
+      const move = chooseBeginnerMove(req, myView, oppView, rng);
+      if (move !== null) return [move];
+    }
+    const stunt = chooseBeginnerStunt(req);
+    if (stunt !== null) return stunt;
   }
 
   // 1. 先手步驟出招

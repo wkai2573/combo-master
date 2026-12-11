@@ -83,9 +83,12 @@ it.each([0, 1] as const)('席位 %s 的選牌保持私密，確認後兩邊收�
   };
 
   submit('黑桃5');
-  submit('黑桃6');
+  const offered = submit('黑桃6');
+  expect(offered[first].view.prompt?.options.map((o) => o.key)).toContain('stunt');
+  expect(offered[foe].view.prompt).toBeNull();
   const choosingMove = submit('特技出招');
   expect(choosingMove[first].view.prompt?.dropZone).toBe('stunt');
+  expect(choosingMove[foe].view.prompt).toBeNull();
   const selecting = submit('梅花9');
   expect(selecting[first].view.prompt?.dropZone).toBeUndefined();
   expect(selecting[foe].view.prompt).toBeNull();

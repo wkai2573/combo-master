@@ -126,6 +126,48 @@ describe('新手的普通出招', () => {
   });
 });
 
+describe('新手的特技出招', () => {
+  const cardOption = (key: string, cardId: string): Opt => ({ key, cardId, label: cardId });
+
+  it('有普通招式就打出，即使該招式也能支付特技費用', () => {
+    const normal = cardOption('c1', '地雷陷阱');
+    const req: Request = {
+      player: 1, title: '反擊步驟', min: 1, max: 1, dropZone: 'moves',
+      options: [normal, { key: 'stunt', label: '特技出招' }, { key: 'pass', label: '收招' }],
+      stunt: { step: 'offer', choices: [{ move: cardOption('c2', '快速組裝'), costs: [normal] }] },
+    };
+    expect(botChoice(req, new Rng(42), makeGameView({ phase: '反擊' }), 'beginner')).toEqual(['c1']);
+  });
+
+  it('先選能以非招式支付的組合，再選其中連擊值最低的特技', () => {
+    const low = cardOption('c2', '黑桃2');
+    const middle = cardOption('c4', '黑桃4');
+    const high = cardOption('c9', '黑桃9');
+    const req: Request = {
+      player: 1, title: '特技出招', min: 1, max: 1, dropZone: 'stunt',
+      options: [high, low, middle, { key: 'cancel', label: '取消' }],
+      stunt: {
+        step: 'move',
+        choices: [
+          { move: high, costs: [cardOption('c10', '生命藥水')] },
+          { move: low, costs: [cardOption('c3', '紅心2')] },
+          { move: middle, costs: [cardOption('c5', '紅心4'), cardOption('c6', '木棍')] },
+        ],
+      },
+    };
+    expect(botChoice(req, new Rng(42), makeGameView({ phase: '反擊' }), 'beginner')).toEqual(['c4']);
+  });
+
+  it('支付時優先捨棄提示所列的非招式手牌', () => {
+    const req: Request = {
+      player: 1, title: '選擇特技費用', min: 1, max: 1,
+      options: [cardOption('c5', '紅心4'), cardOption('c6', '木棍'), { key: 'cancel', label: '取消' }],
+      stunt: { step: 'cost' },
+    };
+    expect(botChoice(req, new Rng(42), makeGameView({ phase: '反擊' }), 'beginner')).toEqual(['c6']);
+  });
+});
+
 describe('AI 決策：先手步驟出招', () => {
   const rng = new Rng(42);
 
