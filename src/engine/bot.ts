@@ -1,10 +1,13 @@
 import { isExCardId } from '../data/exCards';
-import { smartChoice } from './ai';
+import { smartChoice, type BotDifficulty } from './ai';
 import { exZoneOf } from './effects';
 import { Game } from './game';
 import type { Rng } from './rng';
 import { type PlayerId, type Request, type ZoneName } from './types';
 import { viewFor, type GameView } from './view';
+
+export type { BotDifficulty } from './ai';
+export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'intermediate';
 
 const exZoneLabels = { exp: '經驗區', buff: '增益區', gear: '裝備區' };
 
@@ -20,9 +23,9 @@ export function randomResponse(req: Request, rng: Rng): string[] {
  * 若傳入桌面視角（view），使用遵守牌面可見性的啟發式決策 AI；
  * 若未傳入視角（測試或舊調用），平滑降級為原有的機率/隨機回應。
  */
-export function botChoice(req: Request, rng: Rng, view?: GameView): string[] {
+export function botChoice(req: Request, rng: Rng, view?: GameView, difficulty = DEFAULT_BOT_DIFFICULTY): string[] {
   if (view) {
-    const smart = smartChoice(req, view, rng);
+    const smart = smartChoice(req, view, rng, difficulty);
     if (smart !== null) return smart;
   }
   if (req.min === 0) {
@@ -83,7 +86,7 @@ export function checkInvariants(game: Game, expectedCounts: [number, number]): v
  * - 增益階段：長效裝備優先於暫時增益。
  * - 觸發窗口：減傷效果僅在實際受傷時發動；遊俠瞄準 LV1 成功保留、失敗換底。
  */
-export type BotMode = 'mode1' | 'mode2';
+export type BotMode = 'mode1' | 'mode2' | BotDifficulty;
 
 export const BOT_MODE_DESCRIPTIONS: Record<BotMode, { name: string; strategy: string }> = {
   mode1: {
@@ -94,6 +97,9 @@ export const BOT_MODE_DESCRIPTIONS: Record<BotMode, { name: string; strategy: st
     name: '第 2 代啟發式決策',
     strategy: '遵守牌面可見性。手牌密集端邊緣牌起手、動態攻防權重精算、受傷威脅減傷、破防溢出激勵、低威脅收招保留手牌。',
   },
+  beginner: { name: '新手', strategy: '優先打出最多普通招式，卡住後使用特技。' },
+  intermediate: { name: '中手', strategy: '依破防和減傷的收益選擇出招、特技或收招。' },
+  veteran: { name: '老手', strategy: '預判反擊與接招，並衡量留牌和牌組歸零的風險。' },
 };
 
 export interface PlayOutResult {
@@ -123,10 +129,9 @@ export function playOut(
   while (game.pending && steps < maxSteps) {
     const req = game.pending;
     const mode = modes[req.player];
-    const response =
-      mode === 'mode2'
-        ? botChoice(req, rng, viewFor(game, req.player))
-        : botChoice(req, rng, undefined);
+    const response = mode === 'mode1'
+      ? botChoice(req, rng)
+      : botChoice(req, rng, viewFor(game, req.player, false), mode === 'mode2' ? undefined : mode);
     game.submit(req.player, response);
     checkInvariants(game, expectedCounts);
     steps++;

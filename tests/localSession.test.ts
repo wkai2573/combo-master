@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { presetDeck } from '../src/data/presetDecks';
+import type { BotDifficulty } from '../src/engine/bot';
 import { LocalSession } from '../src/net/session';
 import type { BattleRecord } from '../src/stats/records';
 import type { RecordReporter } from '../src/stats/reporter';
@@ -30,10 +31,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function start() {
+function start(difficulty?: BotDifficulty) {
   const s = new LocalSession(
     { charId: '勇者', cards: presetDeck('勇者') }, { charId: '刺客', cards: presetDeck('刺客') },
-    testReporter,
+    testReporter, difficulty,
   );
   sessions.push(s);
   return s;
@@ -70,6 +71,68 @@ describe('單機練習', () => {
     expect(s.getState().batch.id).toBe(id);
     vi.advanceTimersByTime(1);
     expect(s.getState().batch.id).toBeGreaterThan(id);
+  });
+
+  it('用開局選定的難度決定電腦實際打出的招式', () => {
+    const newcomer = start('beginner');
+    const familiar = start();
+    playFirst(newcomer);
+    playFirst(familiar);
+    vi.advanceTimersByTime(900);
+    expect(newcomer.getState().view?.players[1].moves[0]?.id).toBe('快速組裝');
+    expect(familiar.getState().view?.players[1].moves[0]?.id).toBe('順手牽羊');
+  });
+
+  it('新手普通出招卡住後，在單機對局完成特技出招並捨棄費用', () => {
+    vi.setSystemTime(6);
+    // 依這個種子的起始手牌，玩家出 5，新手接 2，玩家再出 2 將範圍縮成單點。
+    const mine = Array<string>(30).fill('方塊2');
+    mine[16] = '黑桃5';
+    const theirs = Array<string>(30).fill('紅心7');
+    theirs[23] = '黑桃2';
+    theirs[29] = '黑桃3';
+    theirs[25] = '黑桃4';
+    theirs[16] = '黑桃9';
+    theirs[8] = '梅花9';
+    const s = new LocalSession({ charId: '勇者', cards: mine }, { charId: '刺客', cards: theirs }, testReporter, 'beginner');
+    sessions.push(s);
+
+    playFirst(s);
+    vi.advanceTimersByTime(900);
+    expect(s.getState().view?.players[1].moves.map((c) => c.id)).toEqual(['黑桃2']);
+    playFirst(s);
+    vi.advanceTimersByTime(4 * 900);
+
+    const view = s.getState().view!;
+    const cpu = view.players[1];
+    expect(cpu.stunt.map((c) => c.id)).toEqual(['黑桃9']);
+    expect(cpu.discard.map((c) => c.id)).toEqual(['梅花9']);
+    expect(cpu.moves.map((c) => c.id)).toEqual(['黑桃2']);
+    expect(cpu.breakCapacity).toEqual({ used: 1, limit: 1 });
+    expect(view.prompt?.options.map((o) => o.label)).toContain('方塊2');
+
+    playFirst(s);
+    expect(s.getState().batch.frames.some(({ fx }) => fx.type === 'pass' && fx.player === 1)).toBe(true);
+  });
+
+  it.each([
+    ['中手', 'intermediate'], ['老手', 'veteran'],
+  ] as const)('%s 從單機對局的開局難度接到反擊，並完成評估選中的特技', (_name, difficulty) => {
+    const s = start(difficulty);
+    playFirst(s);
+    vi.advanceTimersByTime(900);
+    playFirst(s);
+    vi.advanceTimersByTime(4 * 900);
+
+    const spent = s.getState().batch.frames.find(({ fx, view }) =>
+      fx.type === 'play' && fx.player === 1 && view.players[1].stunt.some(({ uid }) => uid === fx.uid),
+    );
+    expect(spent?.view.players[1]).toMatchObject({
+      moves: [{ id: '順手牽羊' }],
+      stunt: [{ id: '快速組裝' }],
+      discard: [{ id: '毒藥' }],
+      breakCapacity: { used: 1, limit: 1 },
+    });
   });
 
   it('連續作弊不會讓機器人一直等', () => {

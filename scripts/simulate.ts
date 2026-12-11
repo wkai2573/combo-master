@@ -1,9 +1,11 @@
 import { presetDeck, PRESET_CHARACTER_IDS } from '../src/data/presetDecks';
-import { BOT_MODE_DESCRIPTIONS, playOut, type BotMode } from '../src/engine/bot';
+import { BOT_MODE_DESCRIPTIONS, playOut, type BotDifficulty, type BotMode } from '../src/engine/bot';
 import { Game } from '../src/engine/game';
 import { Rng } from '../src/engine/rng';
+import type { PlayerId } from '../src/engine/types';
 
 const args = process.argv.slice(2);
+const DIFFICULTY_TARGET_PERCENT = 55;
 
 // 1. 查詢可用模式
 if (args.includes('--modes') || args.includes('-m')) {
@@ -17,16 +19,16 @@ if (args.includes('--modes') || args.includes('-m')) {
   console.log('  bun run sim 1 勇者 刺客             # 指定角色單局對決');
   console.log('  bun run sim 1 --mode mode1:mode2  # 模式對抗單局對決');
   console.log('  bun run sim 40 --mode mode1:mode2 # 模式對抗實力評測（雙向鏡像對打）');
-  console.log('  bun run sim 40 --mode mode2       # 固定模式全角色平衡性分析\n');
+  console.log('  bun run sim 40 --mode mode2       # 固定模式全角色平衡性分析');
+  console.log('  bun run sim 100 --difficulty-check  # 三檔難度驗收，每角色每組配對用 100 個種子交換先後攻\n');
   process.exit(0);
 }
 
 // 2. 解析模式 (modeA, modeB)
 function parseMode(raw: string): BotMode {
   const norm = raw.trim().toLowerCase();
-  if (norm === 'mode1') return 'mode1';
-  if (norm === 'mode2') return 'mode2';
-  console.error(`❌ 未知的模式：${raw}。僅支援 mode1 或 mode2，請使用 --modes 查詢可用模式清單。`);
+  if (Object.hasOwn(BOT_MODE_DESCRIPTIONS, norm)) return norm as BotMode;
+  console.error(`❌ 未知的模式：${raw}。請使用 --modes 查詢可用模式清單。`);
   process.exit(1);
 }
 
@@ -68,6 +70,64 @@ if (modeFlagIdx !== -1 && args[modeFlagIdx + 1]) {
 // 3. 解析角色與局數
 const charsInArgs = args.filter((a) => (PRESET_CHARACTER_IDS as readonly string[]).includes(a));
 const numArg = args.find((a) => /^\d+$/.test(a));
+
+function checkDifficulty(seedCount: number, startSeed: number): boolean {
+  const pairs: readonly [BotDifficulty, BotDifficulty][] = [
+    ['intermediate', 'beginner'], ['veteran', 'intermediate'], ['veteran', 'beginner'],
+  ];
+  let passed = true;
+  console.log(`固定牌組難度驗收，目標 ${DIFFICULTY_TARGET_PERCENT}%。每角色每組配對 ${seedCount * 2} 局，種子序號 ${startSeed}–${startSeed + seedCount - 1}（序號 × 7919）`);
+  for (const [higher, lower] of pairs) {
+    let wins = 0, draws = 0, losses = 0;
+    console.log(`\n${BOT_MODE_DESCRIPTIONS[higher].name}對${BOT_MODE_DESCRIPTIONS[lower].name}`);
+    for (const charId of PRESET_CHARACTER_IDS) {
+      let roleWins = 0, roleDraws = 0, roleLosses = 0;
+      const cards = presetDeck(charId);
+      const deck = { charId, cards };
+      for (let index = startSeed; index < startSeed + seedCount; index++) {
+        const seed = index * 7919;
+        const highSeat: PlayerId = index % 2 === 0 ? 0 : 1;
+        const modes: [BotMode, BotMode] = highSeat === 0 ? [higher, lower] : [lower, higher];
+        for (const first of [0, 1] as const) {
+          try {
+            const game = new Game({ decks: [deck, deck], seed, first });
+            const played = playOut(game, new Rng(seed ^ 0x9e3779b9), [cards.length, cards.length], { modes });
+            const winner = game.state.winner;
+            if (!played.finished || winner === null) throw new Error('對局未結束');
+            if (winner === 'draw') roleDraws++;
+            else if (winner === highSeat) roleWins++;
+            else roleLosses++;
+          } catch (error) {
+            throw new Error(`${charId} ${higher} 對 ${lower}，種子 ${seed}，先攻席位 ${first}，較高難度席位 ${highSeat}`, { cause: error });
+          }
+        }
+      }
+      const rate = (roleWins + 0.5 * roleDraws) / (roleWins + roleDraws + roleLosses);
+      console.log(`  ${charId} ${(rate * 100).toFixed(2)}%（${roleWins} 勝 ${roleDraws} 平 ${roleLosses} 負）`);
+      wins += roleWins;
+      draws += roleDraws;
+      losses += roleLosses;
+    }
+    const total = wins + draws + losses;
+    const rate = (wins + 0.5 * draws) / total;
+    const reachedTarget = rate >= DIFFICULTY_TARGET_PERCENT / 100;
+    console.log(`  總計 ${(rate * 100).toFixed(2)}%（${wins} 勝 ${draws} 平 ${losses} 負，共 ${total} 局）${reachedTarget ? '達標' : '未達標'}`);
+    passed &&= reachedTarget;
+  }
+  return passed;
+}
+
+if (args.includes('--difficulty-check')) {
+  const seedCount = Number(args.find((arg) => !arg.startsWith('--')) ?? 100);
+  const startSeed = Number(args.find((arg) => arg.startsWith('--seed='))?.slice(7) ?? 1);
+  if (!Number.isSafeInteger(seedCount) || seedCount < 1 || !Number.isSafeInteger(startSeed) || startSeed < 1
+    || (startSeed + seedCount - 1) * 7919 > 0xffffffff) {
+    console.error('請提供正整數的種子數與起始種子序號，且最後一個種子須在 32 位元範圍內。');
+    process.exit(1);
+  }
+  process.exit(checkDifficulty(seedCount, startSeed) ? 0 : 1);
+}
+
 const isSingleDuel =
   numArg === '1' ||
   (charsInArgs.length >= 2 && !numArg) ||

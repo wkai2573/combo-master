@@ -21,6 +21,41 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.103.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'change', text: '單機練習的中手電腦會估算連擊範圍對追擊的影響，進攻時也會更重視招式實際能擋下的傷害。' },
+    ],
+  },
+  {
+    version: '0.102.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'add', text: '單機練習可選老手。老手會推估對手如何反擊，衡量下一次接招、保留手牌與牌組歸零的風險。' },
+    ],
+  },
+  {
+    version: '0.101.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'add', text: '單機練習的中手電腦會比較普通招式和特技的攻防收益，再決定是否多花一張手牌出特技。' },
+    ],
+  },
+  {
+    version: '0.100.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'add', text: '單機練習的新手電腦在普通出招卡住時，會捨棄手牌使用合法特技。' },
+    ],
+  },
+  {
+    version: '0.99.0',
+    date: '2026-12-11',
+    items: [
+      { type: 'add', text: '單機練習可選新手或中手，並記住上次開局的難度。新手會依連擊值盡量打出手上的普通招式。' },
+    ],
+  },
+  {
     version: '0.98.3',
     date: '2026-12-11',
     items: [

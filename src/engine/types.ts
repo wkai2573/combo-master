@@ -91,6 +91,16 @@ export interface Opt {
 /** 提示指定的放置區：戰鬥區、特技區、裝備增益區、經驗區 */
 export type DropZone = 'moves' | 'stunt' | 'gear' | 'exp';
 
+export interface StuntOption {
+  move: Opt;
+  costs: Opt[];
+}
+
+export type StuntPrompt =
+  | { step: 'offer' | 'move'; choices: StuntOption[] }
+  | { step: 'cost'; move: Opt }
+  | { step: 'confirm' };
+
 export interface Request {
   player: PlayerId;
   title: string;
@@ -101,6 +111,10 @@ export interface Request {
   ordered?: boolean;
   /** 選的是手牌時，放開後該去的區域（介面讓手牌拖曳使用）；沒有就不能拖曳 */
   dropZone?: DropZone;
+  /** 回應者可見的特技出招步驟與合法組合 */
+  stunt?: StuntPrompt;
+  /** 後攻方這次收招會直接進入傷害計算 */
+  passSkipsPursuit?: boolean;
 }
 
 export interface DeckSpec {

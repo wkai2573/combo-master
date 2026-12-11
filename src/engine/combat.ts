@@ -1,4 +1,5 @@
 import { isVanilla } from '../data/enabledCards';
+import type { CardData } from '../data/types';
 import {
   ask, cardOpt, chooseCards, combatZone, data, discard, log, mark, markIfLogged, move,
   order, pname, takeDamage, Z, type GameCtx, type Gen,
@@ -7,7 +8,7 @@ import { canPay, pay } from './cost';
 import { drawByEffect, fire, fireDiscarded, fireEach, moveRules, query } from './effects';
 import { NO_MOVE_RULES } from './effectKit';
 import { checkWin } from './win';
-import { other, type CardInst, type PlayerId } from './types';
+import { other, type CardInst, type PlayerId, type StuntOption } from './types';
 
 // ───────────────────────── 範圍內／可出招判定 ─────────────────────────
 
@@ -406,6 +407,12 @@ export function* returnStep(g: GameCtx): Gen {
 
 // ───────────────────────── 戰鬥階段 ─────────────────────────
 
+export function matchesStuntCost(move: CardData, cost: CardData): boolean {
+  // 裝備與增益資料以 0 填補未印在卡面上的連擊值。
+  const sameCombo = cost.combo === move.combo && (cost.kind === 'move' || cost.combo !== 0);
+  return sameCombo || cost.traits.includes(moveRules(move.id).stuntCostTrait);
+}
+
 function stuntCosts(g: GameCtx, p: PlayerId, card: CardInst): CardInst[] {
   if (g.state.phase !== '反擊' || Z(g, p, 'moves').length === 0) return [];
   const { used, limit } = breakCapacityStatus(g, p);
@@ -415,21 +422,26 @@ function stuntCosts(g: GameCtx, p: PlayerId, card: CardInst): CardInst[] {
   if (!hand.includes(card) || printed.kind !== 'move') return [];
   const rules = moveRules(card.id);
   if (rules.openingOnly || isMoveBlocked(g, p, card) || !canPay(g, p, { cover: rules.playCover })) return [];
-  // 裝備與增益資料以 0 填補未印在卡面上的連擊值。
-  return hand.filter((cost) => {
-    const payment = data(cost);
-    const sameCombo = payment.combo === printed.combo && (payment.kind === 'move' || payment.combo !== 0);
-    return cost !== card && (sameCombo || payment.traits.includes(rules.stuntCostTrait));
+  return hand.filter((cost) => cost !== card && matchesStuntCost(printed, data(cost)));
+}
+
+function stuntOptions(g: GameCtx, p: PlayerId): StuntOption[] {
+  return Z(g, p, 'hand').flatMap((card) => {
+    const costs = stuntCosts(g, p, card);
+    return costs.length ? [{ move: cardOpt(card, p), costs: costs.map((cost) => cardOpt(cost, p)) }] : [];
   });
 }
 
-function* chooseStunt(g: GameCtx, p: PlayerId, candidates: CardInst[]): Gen<[CardInst, CardInst] | undefined> {
+function* chooseStunt(g: GameCtx, p: PlayerId): Gen<[CardInst, CardInst] | undefined> {
+  const choices = stuntOptions(g, p);
+  if (choices.length === 0) return;
   const cancel = { key: 'cancel', label: '取消' };
   const [cardKey] = yield* ask(g, {
     player: p, title: '特技出招：選擇要打出的招式', min: 1, max: 1, dropZone: 'stunt',
-    options: [...candidates.map((c) => cardOpt(c, p)), cancel],
+    options: [...choices.map(({ move }) => move), cancel],
+    stunt: { step: 'move', choices },
   });
-  const card = candidates.find((c) => `c${c.uid}` === cardKey);
+  const card = Z(g, p, 'hand').find((c) => `c${c.uid}` === cardKey);
   if (!card) return;
   const costs = stuntCosts(g, p, card);
   if (costs.length === 0) return;
@@ -438,26 +450,30 @@ function* chooseStunt(g: GameCtx, p: PlayerId, candidates: CardInst[]): Gen<[Car
   const [costKey] = yield* ask(g, {
     player: p, title: `特技出招：選擇要為「${data(card).name}」捨棄的${payment}`, min: 1, max: 1,
     options: [...costs.map((c) => cardOpt(c, p)), cancel],
+    stunt: { step: 'cost', move: cardOpt(card, p) },
   });
   const cost = costs.find((c) => `c${c.uid}` === costKey);
   if (!cost) return;
   const [confirmed] = yield* ask(g, {
     player: p, title: `捨棄「${data(cost).name}」，打出特技「${data(card).name}」？`, min: 1, max: 1,
     options: [{ key: 'confirm-stunt', label: '確認特技出招' }, cancel],
+    stunt: { step: 'confirm' },
   });
   if (confirmed === 'confirm-stunt' && stuntCosts(g, p, card).includes(cost)) return [cost, card];
 }
 
-function* counter(g: GameCtx, p: PlayerId, previous: CardInst | undefined): Gen<CardInst | undefined> {
+function* counter(g: GameCtx, p: PlayerId, previous: CardInst | undefined, firstReply: boolean): Gen<CardInst | undefined> {
   while (true) {
     const normal = playables(g, p);
-    const stunts = Z(g, p, 'hand').filter((card) => stuntCosts(g, p, card).length > 0);
+    const stunts = stuntOptions(g, p);
     if (normal.length === 0 && stunts.length === 0) return;
     const target = previous?.zone === 'stunt' ? `（上一招「${data(previous).name}」）` : '';
     const [key] = yield* ask(g, {
       player: p,
       title: `反擊步驟${target}：選擇 1 張招式出招、或收招`,
       min: 1, max: 1, dropZone: 'moves',
+      ...(firstReply && !query(g, other(p), 'continueAfterFoePass') && { passSkipsPursuit: true }),
+      ...(stunts.length > 0 && { stunt: { step: 'offer', choices: stunts } as const }),
       options: [
         ...normal.map((c) => cardOpt(c, p)),
         ...(stunts.length > 0 ? [{ key: 'stunt', label: '特技出招' }] : []),
@@ -466,7 +482,7 @@ function* counter(g: GameCtx, p: PlayerId, previous: CardInst | undefined): Gen<
     });
     if (key === 'pass') return;
     if (key === 'stunt' && stunts.length > 0) {
-      const pair = yield* chooseStunt(g, p, stunts);
+      const pair = yield* chooseStunt(g, p);
       if (!pair) continue;
       const [cost, card] = pair;
       discard(g, cost);
@@ -508,14 +524,15 @@ export function* combatPhase(g: GameCtx): Gen {
       cur = other(cur);
       continue;
     }
-    const playedCard = yield* counter(g, cur, previous?.owner === other(cur) ? previous : undefined);
+    const firstReply = firstAction && cur === second;
+    const playedCard = yield* counter(g, cur, previous?.owner === other(cur) ? previous : undefined, firstReply);
     if (playedCard) {
       previous = playedCard;
     } else {
       s.passed[cur] = true;
       log(g, `${pname(g, cur)} 收招`);
       // 後攻方第一個動作就收招：先攻方不能再出招，直接傷害計算；嘲諷讓先攻方可以繼續出招
-      const direct = firstAction && cur === second && !query(g, first, 'continueAfterFoePass');
+      const direct = firstReply && !query(g, first, 'continueAfterFoePass');
       mark(g, `${pname(g, cur)} 收招${direct ? '，直接進入傷害計算' : ''}`, { type: 'pass', player: cur });
       yield* markIfLogged(g, () => fire(g, cur, 'onPass'));
       yield* markIfLogged(g, () => fire(g, other(cur), 'onFoePass'));

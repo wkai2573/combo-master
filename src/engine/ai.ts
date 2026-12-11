@@ -1,7 +1,13 @@
 import { getCard } from '../data/cards';
+import { chooseBeginnerMove, chooseBeginnerStunt } from './beginner';
+import { moveRules } from './effects';
 import type { Rng } from './rng';
-import type { Request } from './types';
+import { chooseStuntResponse, stuntPlays, type StuntPlay } from './stuntChoice';
+import type { Opt, Request, StuntOption } from './types';
+import { chooseVeteranMove, chooseVeteranStunt } from './veteran';
 import type { GameView, PlayerView } from './view';
+
+export type BotDifficulty = 'beginner' | 'intermediate' | 'veteran';
 
 /**
  * 啟發式決策 AI（單機練習用）：
@@ -241,92 +247,90 @@ export function chooseTriggerEffect(req: Request, myView: PlayerView, oppView: P
   return req.options.slice(0, Math.max(1, req.min)).map((o) => o.key);
 }
 
-/**
- * 反擊步驟出招或收招決策：
- * 1. 划算攻擊評估：以戰鬥區＋手牌易連擊的約 3～4 張招式預估總攻擊；淨破防（總攻 − 對方總防）≥ 3 認定為划算進攻。
- * 2. 收招保留與生存防禦：
- *    - 若無法達成划算進攻（淨傷害 < 3）：
- *      - 若對手威脅高（直接收招受傷 ≥ 4 點）：生存優先，出高防招式（守 > 0）防守減傷。
- *      - 若對手威脅低（受傷 ≤ 3 點）：執行「收招保留」，主動選擇 pass。
- * 3. 動態策略切換：
- *    - 我方手牌比對手多 ≥ 2 張：切換至策略 A（連擊潛力優先），以打出後可連擊招式數最多者優先。
- *    - 否則：採用策略 C（逼退對手優先），以打出後最大程度縮小連擊範圍或封鎖連擊值之卡優先。
- */
-export function chooseCounterMove(req: Request, myView: PlayerView, oppView: PlayerView): string[] {
-  const moveOptions = req.options.filter((o) => o.key !== 'pass' && o.cardId);
-  if (moveOptions.length === 0) return ['pass'];
+const ATTACK_THRESHOLD = 3;
+const DEFENSE_THRESHOLD = 4;
+const STUNT_GAIN = 2;
 
+function topCombo(view: PlayerView): number | null {
+  const id = view.moves.at(-1)?.id;
+  return id ? getCard(id).combo : null;
+}
+
+function counterEvaluator(myView: PlayerView, oppView: PlayerView) {
   const myCombos = new Set(myView.moves.flatMap((card) => card.id ? [getCard(card.id).combo] : []));
   const { used, limit } = myView.breakCapacity ?? {
     used: myView.moves.length - myCombos.size + myView.stunt.length,
     limit: 1,
   };
-  const oppLastCombo =
-    oppView.moves.length > 0 && oppView.moves[oppView.moves.length - 1].id
-      ? getCard(oppView.moves[oppView.moves.length - 1].id!).combo
-      : null;
+  const myLast = topCombo(myView);
+  const oppLast = topCombo(oppView);
+  const threat = Math.max(0, oppView.atk - myView.def);
+  const handMoves = myView.hand.flatMap(({ id, uid }) => {
+    const card = id ? getCard(id) : null;
+    return card?.kind === 'move' && !moveRules(card.id).openingOnly ? [{ uid, combo: card.combo, atk: card.atk }] : [];
+  }).sort((a, b) => b.atk - a.atk);
 
-  // 手牌中剩餘的招式卡
-  const remainingHandMoves = myView.hand.filter((h) => h.id && getCard(h.id).kind === 'move');
+  return <T extends { move: Opt; cost?: Opt }>(play: T) => {
+    const card = getCard(play.move.cardId!);
+    const hasStunt = play.cost !== undefined;
+    // 特技占用破格容量，但不會換掉普通招式卡疊的頂牌。
+    const nextTop = hasStunt ? myLast : card.combo;
+    const low = nextTop !== null && oppLast !== null ? Math.min(nextTop, oppLast) : 1;
+    const high = nextTop !== null && oppLast !== null ? Math.max(nextTop, oppLast) : 9;
+    let remainingCapacity = limit - used - Number(hasStunt || myCombos.has(card.combo));
+    const combos = new Set(myCombos);
+    if (!hasStunt) combos.add(card.combo);
+    let chainableCount = 0;
+    let chainAtk = 0;
 
-  interface CandidateEvaluation {
-    opt: (typeof moveOptions)[0];
-    candCard: ReturnType<typeof getCard>;
-    chainableCount: number;
-    projectedNetDmg: number;
-  }
-
-  const evaluations: CandidateEvaluation[] = [];
-
-  for (const opt of moveOptions) {
-    const candCard = getCard(opt.cardId!);
-    const usedAfterMove = used + Number(myCombos.has(candCard.combo));
-    const minRange = oppLastCombo !== null ? Math.min(candCard.combo, oppLastCombo) : 1;
-    const maxRange = oppLastCombo !== null ? Math.max(candCard.combo, oppLastCombo) : 9;
-
-    // 篩選打出此卡後，手牌中還能接續出招的卡
-    const chainable = remainingHandMoves.filter((h) => {
-      if (h.uid === opt.uid || !h.id) return false;
-      const c = getCard(h.id);
-      const repeats = c.combo === candCard.combo || myCombos.has(c.combo);
-      return c.combo >= minRange && c.combo <= maxRange && usedAfterMove + Number(repeats) <= limit;
-    });
-
-    // 估算連擊攻擊力（取攻擊力最高的前 3 張）
-    const chainAtk = chainable
-      .map((h) => getCard(h.id!).atk)
-      .sort((a, b) => b - a)
-      .slice(0, 3)
-      .reduce((sum, a) => sum + a, 0);
-
-    const projectedAtk = myView.atk + candCard.atk + chainAtk;
-    const projectedNetDmg = projectedAtk - oppView.def;
-
-    evaluations.push({
-      opt,
-      candCard,
-      chainableCount: chainable.length,
-      projectedNetDmg,
-    });
-  }
-
-  // 檢查所有候選卡中最優的破防期望
-  const maxProjectedNetDmg = Math.max(...evaluations.map((e) => e.projectedNetDmg));
-  const isWorthwhile = maxProjectedNetDmg >= 3;
-
-  // 無法達成划算進攻（淨破防 < 3）
-  if (!isWorthwhile) {
-    const threatDmg = Math.max(0, oppView.atk - myView.def);
-    if (threatDmg >= 4) {
-      // 生存防線：直接收招受傷 ≥ 4 點，優先打出高防招式防守減傷
-      const defensive = evaluations.filter((e) => e.candCard.def > 0);
-      if (defensive.length > 0) {
-        defensive.sort((a, b) => b.candCard.def - a.candCard.def);
-        return [defensive[0].opt.key];
+    for (const next of handMoves) {
+      if (next.uid === play.move.uid || next.uid === play.cost?.uid || next.combo < low || next.combo > high) continue;
+      if (combos.has(next.combo)) {
+        if (remainingCapacity <= 0) continue;
+        remainingCapacity--;
       }
+      combos.add(next.combo);
+      if (chainableCount < 3) chainAtk += next.atk;
+      chainableCount++;
     }
-    // 對手也是低攻（受傷 ≤ 3 點）或無防守卡可減傷：執行「收招保留」
-    return ['pass'];
+    // 雙方已有普通招式時，以範圍外的連擊值粗估追擊，不讀牌組頂。
+    const pursuitAttack = myLast !== null && oppLast !== null ? Math.round((8 - (high - low)) / 3) : 0;
+    return {
+      ...play, card, chainableCount,
+      projectedDamage: Math.max(0, myView.atk + card.atk + chainAtk + pursuitAttack - oppView.def),
+      preventedDamage: Math.min(threat, card.def),
+    };
+  };
+}
+
+function chooseIntermediateStunt(choices: StuntOption[], mine: PlayerView, theirs: PlayerView): StuntPlay | undefined {
+  const plays = stuntPlays(choices).map(counterEvaluator(mine, theirs));
+  const offense = plays.sort((a, b) => b.projectedDamage - a.projectedDamage)[0];
+  if (offense?.projectedDamage >= ATTACK_THRESHOLD) return offense;
+  if (theirs.atk - mine.def < DEFENSE_THRESHOLD) return;
+  return plays.sort((a, b) => b.preventedDamage - a.preventedDamage).find((play) => play.preventedDamage > 0);
+}
+
+function preferStunt(stunt: number, ordinary: number, threshold: number): boolean {
+  return stunt >= threshold && (ordinary < threshold || stunt - ordinary >= STUNT_GAIN);
+}
+
+/** 中手先判斷能否划算進攻，再判斷是否需要減傷。 */
+export function chooseCounterMove(req: Request, myView: PlayerView, oppView: PlayerView): string[] {
+  const evaluate = counterEvaluator(myView, oppView);
+  const ordinary = req.options.filter((opt) => opt.cardId).map((move) => evaluate({ move }));
+  const stunts = req.stunt?.step === 'offer' ? stuntPlays(req.stunt.choices).map(evaluate) : [];
+  const ordinaryDamage = Math.max(0, ...ordinary.map((play) => play.projectedDamage));
+  const stuntDamage = Math.max(0, ...stunts.map((play) => play.projectedDamage));
+  const threat = Math.max(0, oppView.atk - myView.def);
+
+  if (preferStunt(stuntDamage, ordinaryDamage, ATTACK_THRESHOLD)) return ['stunt'];
+  if (ordinaryDamage < ATTACK_THRESHOLD) {
+    if (threat < DEFENSE_THRESHOLD) return ['pass'];
+    const defense = ordinary.sort((a, b) => b.card.def - a.card.def)[0];
+    const stuntDefense = Math.max(0, ...stunts.map((play) => play.preventedDamage));
+    if (preferStunt(stuntDefense, defense?.preventedDamage ?? 0, 1)) return ['stunt'];
+    return [defense?.preventedDamage > 0 ? defense.move.key : 'pass'];
   }
 
   // 可以達成划算進攻：依雙方手牌資源差距切換策略 A 或策略 C
@@ -334,14 +338,14 @@ export function chooseCounterMove(req: Request, myView: PlayerView, oppView: Pla
   const isStrategyA = handDelta >= 2;
 
   // 動態防禦權重：受傷威脅越重（oppAtk > myDef），防禦權重越高（0.4 ~ 2.0）
-  const threat = Math.max(0, oppView.atk - myView.def);
   const defWeight = 0.4 + Math.min(threat, 8) * 0.2;
 
-  let bestKey = evaluations[0].opt.key;
+  const oppLastCombo = topCombo(oppView);
+  let bestKey = 'pass';
   let bestScore = -Infinity;
 
-  for (const ev of evaluations) {
-    const { opt, candCard, chainableCount } = ev;
+  for (const { move, card: candCard, chainableCount, projectedDamage } of ordinary) {
+    if (stuntDamage >= ATTACK_THRESHOLD && projectedDamage < ATTACK_THRESHOLD) continue;
 
     // 動態攻擊權重：基礎攻擊力 + 此卡打出後破防溢出攻擊力激勵（breakthrough * 1.5）
     const breakthrough = Math.max(0, myView.atk + candCard.atk - oppView.def);
@@ -363,9 +367,11 @@ export function chooseCounterMove(req: Request, myView: PlayerView, oppView: Pla
       score = atkScore + defScore + compressionScore + pinBonus + chainableCount * 1.5;
     }
 
+    // 攻擊計畫仍要衡量實際能少受的傷害，多餘的防禦不加這一項。
+    score += 3 * Math.min(threat, candCard.def) + 1.6 * projectedDamage;
     if (score > bestScore) {
       bestScore = score;
-      bestKey = opt.key;
+      bestKey = move.key;
     }
   }
 
@@ -377,19 +383,36 @@ export function chooseCounterMove(req: Request, myView: PlayerView, oppView: Pla
  * 傳入當前提示請求、桌面視角與亂數生成器，回傳選擇的 key 陣列。
  * 若非可識別的智慧場景，回傳 null 以退回基礎隨機回應。
  */
-export function smartChoice(req: Request, view: GameView, rng: Rng): string[] | null {
+export function smartChoice(req: Request, view: GameView, rng: Rng, difficulty: BotDifficulty): string[] | null {
   const myPlayer = req.player;
   const oppPlayer = myPlayer === 0 ? 1 : 0;
   const myView = view.players[myPlayer];
   const oppView = view.players[oppPlayer];
+  const opening = isOpeningStep(req, view);
+  const counter = isCounterStep(req);
+
+  if (difficulty === 'beginner') {
+    if (opening || counter) {
+      const move = chooseBeginnerMove(req, myView, oppView, rng);
+      if (move !== null) return [move];
+      if (counter && req.stunt?.step === 'offer') return ['stunt'];
+    }
+  }
+  if (difficulty === 'veteran' && (opening || counter)) return chooseVeteranMove(req, myView, oppView, opening);
+  const stunt = chooseStuntResponse(req, difficulty === 'beginner'
+    ? chooseBeginnerStunt
+    : (choices) => difficulty === 'veteran'
+      ? chooseVeteranStunt(choices, myView, oppView)
+      : chooseIntermediateStunt(choices, myView, oppView));
+  if (stunt !== null) return stunt;
 
   // 1. 先手步驟出招
-  if (isOpeningStep(req, view)) {
+  if (opening) {
     return chooseOpeningMove(req, myView);
   }
 
   // 2. 反擊步驟出招或收招
-  if (isCounterStep(req)) {
+  if (counter) {
     return chooseCounterMove(req, myView, oppView);
   }
 

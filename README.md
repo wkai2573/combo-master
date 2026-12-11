@@ -26,6 +26,7 @@ bun install
 bun run dev        # 開發伺服器（預設 http://localhost:5173）
 bun run test       # 單元測試（規則、卡片效果、牌組驗證）
 bun run sim 40     # 機器人壓測：每種角色組合各打 40 局，檢查卡死與例外
+bun run sim 100 --difficulty-check # 驗收新手、中手、老手的得分差距
 bun run presets    # 列出各角色預設牌組的連擊值分佈與平均攻守
 bun run data       # 修改 docs/連擊大師.xlsx 後，重新產生 src/data/generated/*.json
 bun run build      # 型別檢查＋打包
@@ -33,6 +34,8 @@ bun run assets:pack      # 把 assets/ 打包到 exports/，不上傳
 bun run assets:publish   # 打包並發布到 GitHub Releases
 bun run assets:download  # 從 GitHub Releases 還原 assets/
 ```
+
+難度驗收用各角色的預設牌組做同牌組對打。數字指定每個角色、每組難度配對的種子數。每個種子各打兩場，交換開局先後攻。可加 `--seed=101` 從指定的種子序號開始。報表列出各角色及整組較高難度的得分，勝一分、平半分、負零分。任一配對低於 55%，或模擬遇到未結束的對局或錯誤，指令會回傳失敗。
 
 ## 資產
 
