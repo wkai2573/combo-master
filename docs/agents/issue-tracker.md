@@ -1,47 +1,39 @@
-# 議題追蹤系統：GitHub Issues
+# 本機實作票券
 
-這個倉庫的議題與規格以 GitHub issue 的形式存放在 `wkai2573/combo-master`。操作一律使用 `gh` CLI，不再使用本地的 `.scratch/`。
+## 儲存與參照
 
-## 慣例
+- 新實作票券一律寫在啟動任務的工作目錄下，路徑為 `.scratch/<feature-slug>/issues/<NN>-<slug>.md`。一票一檔，從 `01` 開始，追加時沿用功能目錄並接續最大編號。保留既有編號、勾選、狀態和紀錄。
+- `.scratch/` 不進 Git。不要強制加入、上傳、建立 GitHub 子議題或把票券複製到每個 worktree。這些資料只存在此工作目錄，切換分支仍須確認提交是否已整合。
+- 規格沿用 GitHub Issues（`wkai2573/combo-master`，標籤 `spec`、`ready-for-agent`），也可直接使用本機規格或對話。已有 GitHub 議題保留原處。讀取指定來源用 `gh issue view <編號> --json number,title,body,labels,comments,state`。只有另獲指示才在 GitHub 建立、留言或結案。
+- `#216` 這類編號只指 GitHub 來源。新票以 `功能/01` 或完整路徑指稱。若來源是 GitHub 規格，將 `Source` 寫為 `#216`，讓 `$implement #216` 能直接找到對應的本機票。沒有對應票時先查既有進度，不自動重開或搬移舊票。
 
-- 一個功能一份規格，規格是一個帶 `spec` 標籤的 issue。
-- 實作議題是規格的子議題（sub-issue），一張票券一個 issue。
-- 分流狀態用標籤表示。規格建立時加上 `ready-for-agent`，不必再另外分流。
-- 留言與對話歷史用 issue 的留言，不寫進內文。
-- 完成的票券與規格用 `gh issue close <編號> --reason completed` 結案。
-- 檔案、commit 訊息與文件要指稱議題時寫 `#編號`。
+## 拆票與派工
 
-## 當 skill 說「發佈到議題追蹤系統」
+`$to-tickets` 先列出交付成果、相依、共用修改區域與可並行的票，經核可才寫入。以下示範 `.scratch/example/issues/03-filter.md` 的格式。
 
-建立一個 GitHub issue：`gh issue create --title "..." --body-file <檔案>`，內文較長時用 `--body-file`。規格加 `--label spec`；票券加 `--parent <規格編號>` 掛成子議題。
+```markdown
+# 03 篩選卡片
 
-## 當 skill 說「取得相關票券」
+Source: -
+Status: ready-for-agent
+Blocked by: 01, 02
+Exclusive: card-table-filters
 
-`gh issue view <編號> --json number,title,body,labels,comments,state`。使用者通常會直接傳入編號。
+## 要建置什麼
+玩家可在卡面和表格檢視使用同一組篩選條件。
 
-## 常用指令
+## 驗收標準
+- [ ] 切換檢視後仍保留篩選結果。
+```
 
-- 建立：`gh issue create --title "..." --body-file <檔案>`
-- 留言：`gh issue comment <編號> --body "..."`
-- 結案：`gh issue close <編號> --reason completed --comment "已於 vX.Y.Z 生效"`
-- 標籤：`gh issue edit <編號> --add-label "..."` 或 `--remove-label "..."`
-- 列出規格底下的子議題：`gh issue view <規格編號> --json subIssues`（舊版 gh 用 `gh api`）
+- 以上欄位使用半形冒號與逗號。`Source` 也可以是規格路徑或 `-`。`Blocked by` 只列同功能內真正必須先整合的票號。`Exclusive` 列出不能同時修改的共用區域代稱。後兩欄沒有項目時填 `-`。共用的升版與更新日誌由主 Agent 處理，不列為互斥條件。
+- `$implement example` 處理整組，`$implement example/01 example/03` 只處理指定票。主 Agent 從原工作目錄領票，只派發 `ready-for-agent` 且前置票全部 `done`、修改區域互不衝突的票。多票最多同時三張，一有空位就重新檢查。單票直接在目前分支處理。
+- 領取後標為 `claimed`，記下工作目錄與分支。子 Agent 只在指定的 `.scratch/.worktrees/<功能>-<票號>/` 實作與測試。主 Agent 逐票同步最新整合結果，依[版本規範](versioning.md)驗證、升版與提交，合回啟動時的分支。只清理已整合、乾淨且由本次建立的工作目錄與分支。
+- 在 `## 紀錄` 追加驗證結果、commit 與版本。需人工確認的項目保持未勾並標為 `needs-review`。失敗標為 `failed` 並保留可恢復的工作，其他獨立票照常進行。恢復前檢查分支、工作目錄與整合紀錄，避免重複領取或重做。
+- 驗收全數通過且已整合才標為 `done`，此時才能解鎖後續票。不得僅憑分支上有提交就結案。若還有未完成的人工驗收，不得自動勾選。
 
-## 阻擋關係
+## GitHub 規格與既有議題
 
-在票券內文最上方寫 `**Blocked by（被誰阻擋）：** #編號、#編號`。沒有阻擋寫「無（可立即開始）」。當它所列出的每個 issue 都已結案，票券就是未被阻擋。
-
-## 尋路操作（Wayfinding operations）
-
-由 `/wayfinder` 使用。**地圖**是一個 issue，每張票券各有一個**子** issue。
-
-- **地圖**：帶 `wayfinder:map` 標籤的 issue（備註／目前已做的決策／迷霧的內文）。
-- **子票券**：地圖的子議題，問題寫在內文中，帶 `wayfinder:<type>` 標籤，type 為 `research`、`prototype`、`grilling`、`task`。
-- **阻擋**：同上，內文最上方的 `Blocked by` 行。
-- **前沿**：列出地圖底下開放、未被阻擋且未被領取的子議題；依編號排第一的勝出。
-- **領取**：在任何工作之前，加上 `claimed` 標籤。
-- **解決**：在 issue 留言寫下答案，結案，並把情境指標（要旨 + 連結）附加到地圖內文的「目前已做的決策」。
-
-## 歷史
-
-在改用 GitHub 之前，議題與規格存放在本地 `.scratch/`，已全部遷移為 GitHub issue，舊檔案可從 git 歷史查看。
+- 建立規格時用 `gh issue create --title "…" --body-file <檔案> --label spec --label ready-for-agent`。在文件與提交訊息中用 `#編號` 指稱 GitHub 議題。
+- 舊規格可用 `gh issue view <編號> --json subIssues` 查子議題。比對內文的 `Blocked by`、留言、驗收與提交狀況。已實作但待人工確認的票只補驗收。若獲授權結案，使用 `gh issue close <編號> --reason completed --comment "已於 vX.Y.Z 生效。"`。
+- 歷史上的 `/wayfinder` 地圖保留 `wayfinder:map` 與 `wayfinder:<type>` 子議題標籤。處理既有地圖時依編號優先領取未被阻擋、未領取的開放子議題。沿用 `claimed` 標籤、留言記錄答案並將摘要與連結加入地圖。新實作票仍遵循本機流程。

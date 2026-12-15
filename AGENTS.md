@@ -4,7 +4,9 @@
 
 ### 議題追蹤系統
 
-議題與規格存放在 GitHub Issues（`wkai2573/combo-master`），用 `gh` CLI 操作。請見 `docs/agents/issue-tracker.md`。
+新實作票券只存本機 `.scratch/<功能>/issues/`，一票一份 Markdown。規格與既有 GitHub 議題仍用 `gh` 讀取。拆票、派工與結案請見 `docs/agents/issue-tracker.md`。
+
+`$implement` 處理多票時，請主 Agent 將可同時開工的票分派給最多三個子 Agent，每票使用獨立分支與 Git worktree。主 Agent 逐票整合、驗證、提交及更新本機票券。子 Agent 只在指定 worktree 實作和測試，提交與升版由主 Agent 負責。單票維持目前分支的流程。
 
 ### 領域文件
 

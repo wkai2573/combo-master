@@ -2,6 +2,7 @@ node_modules
 dist
 /dist-card-editor/
 .wrangler
+/.scratch/
 traffic-report.html
 exports
 
