@@ -5,6 +5,7 @@ import {
 } from '../data/cardTableDraft';
 import { isExCardId } from '../data/exCards';
 import type { Keyword } from '../data/keywords';
+import { TUTORIAL_CARDS } from '../data/tutorialCards';
 import { TUTORIAL_CHARACTERS } from '../data/tutorialCharacters';
 import type { CardData, CharacterData } from '../data/types';
 
@@ -97,10 +98,11 @@ export function editCardTableDraft(table: CardTableData, draft: Draft) {
     if ('card' in input) {
       const ex = input.tab === 'Ex 卡';
       const prefix = ex ? 'X' : cardUidPrefixes[input.card.kind];
-      if (!isFieldValue('name', name, prefix) || cardRows.some(({ record }) => record.name === name)) {
+      if (!isFieldValue('name', name, prefix) || cardRows.some(({ record }) => record.name === name)
+        || TUTORIAL_CARDS.some((card) => card.name === name)) {
         return { error: ex ? '請輸入未使用且以 Ex- 開頭的卡名。' : '請輸入有效且未使用的卡名。' };
       }
-      const id = uniqueRecordId(name, [...cardRows.map(({ base }) => base.id), ...(table.removedCards ?? []).map((card) => card.id)]);
+      const id = uniqueRecordId(name, [...cardRows.map(({ base }) => base.id), ...[...TUTORIAL_CARDS, ...(table.removedCards ?? [])].map((card) => card.id)]);
       addition = { uid: allocateUid(prefix), card: { ...input.card, id, name } };
     } else if ('character' in input) {
       if (!isFieldValue('name', name, 'C') || characterRows.some(({ record }) => record.name === name)

@@ -1,6 +1,7 @@
 import { defineSource, lasting, slot } from '../effectKit';
 import { directHit } from '../effects';
 import { isClassCard } from '../../data/enabledCards';
+import { 練習木劍攻擊加成 } from '../../data/tutorialCards';
 import { 修行者覺醒攻擊加成 } from '../../data/tutorialCharacters';
 import { awakened, chooseCards, data, log, move, pname, recover, Z } from '../ops';
 
@@ -108,4 +109,11 @@ export const 修行者 = defineSource({
   ask: { combatBonus: (c) => ({ atk: awakened(c.g, c.p) ? 修行者覺醒攻擊加成 : 0 }) },
 });
 
-export const COMMON_SOURCES = [Ex中毒, Ex流血, 布甲, 木棍, 生命藥水, 職業專精書, 修行者];
+// 練習木劍（教學專用武器）：我方 +1+0。裝著就一直有效，沒有費用，不彈提示
+export const 練習木劍 = defineSource({
+  id: '練習木劍',
+  at: 'gear',
+  ask: { flatAtk: () => 練習木劍攻擊加成 },
+});
+
+export const COMMON_SOURCES = [Ex中毒, Ex流血, 布甲, 木棍, 生命藥水, 職業專精書, 修行者, 練習木劍];

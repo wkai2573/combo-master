@@ -1,70 +1,64 @@
 import { expCounts } from '../engine/view';
-import { FOE_HAND, FOE_REPLY, MY_HAND, MY_OPENING, mine } from './kit';
-import { fxOf, NEXT, repeat, type TutorialChapter } from './script';
+import { mine } from './kit';
+import { fxOf, repeat, type TutorialChapter } from './script';
+
+/** 持續型的 [經]：表側在經驗區時，我方總防禦 −1 */
+const BLEED = 'Ex-流血';
+/** 被蓋時觸發的 [經]：被蓋成裏側的那一刻抽 1 */
+const SELL_HIGH = '高價賣出';
+/** 玩家反擊步驟打出的招式：火球（打出時發動，蓋 3，對手直擊 2），連擊值 3 */
+const FIREBALL = '火球';
+/** 對手先攻打出的招式：連擊值 9，範圍是 3～9；雙方手中其他牌的連擊值都是 1 或 2，打完火球就自動收招 */
+const FOE_OPENING = '紅心9';
 
 /**
- * 教學：[經] 表側經驗 - 10（經驗區 4 張，最前面兩張是表側的高價賣出和預設裏側的低價買進，裝備增益區放著布甲）
- * 玩家出招後自動收招，收招時窗口裡只有布甲一個效果，所以走確認提示而不是選單。
- * 布甲蓋 1 把最前面的表側經驗高價賣出蓋成裏側，它的 [經] 發動，抽 1；低價買進一開始就是裏側，沒有反應。
+ * 教學：[經] 表側經驗 - 13（經驗區 4 張表側：最前面是 Ex-流血、高價賣出，後面兩張白板）
+ * 對手先攻，玩家在反擊步驟打出火球，支付蓋 3：最前面的 Ex-流血、高價賣出與一張白板翻成裏側。
+ * Ex-流血是持續型的 [經]，被蓋之後總防禦 −1 消失；高價賣出是被蓋時觸發的 [經]，翻成裏側的當下抽 1。
  * 經驗區少於覺醒張數，不會覺醒。腳本停在高價賣出抽牌的那一格，之後的追擊與傷害不放出來。
  */
 export const FACE_UP_EXP_10: TutorialChapter = {
   characters: ['見習生', '教官'],
-  first: 0,
-  hands: [MY_HAND, FOE_HAND],
+  first: 1,
+  hands: [[FIREBALL, '黑桃1', '紅心2', '梅花1', '方塊2'], [FOE_OPENING, '黑桃1', '紅心2', '梅花1']],
   decks: [repeat('方塊4', 20), repeat('梅花7', 20)],
-  zones: [{ exp: ['高價賣出', { id: '低價買進', covered: true }, '黑桃2', '黑桃3'], gear: ['布甲'] }, {}],
+  zones: [{ exp: [BLEED, SELL_HIGH, '黑桃2', '黑桃3'] }, {}],
   steps: [
     {
       kind: 'explain',
-      text: (ctx) => {
-        const { faceUp, total } = expCounts(mine(ctx));
-        return `這一課看標籤 [經]。\n你的經驗區有 ${total} 張卡，其中 ${faceUp} 張是表側。最前面兩張是高價賣出和低價買進，卡面最前面的框都寫著 [經]。${NEXT}`;
-      },
+      text: `這一課看標籤 [經]。\n你的經驗區最前面兩張是 Ex-流血和高價賣出，卡面最前面的框都寫著 [經]。`,
       highlight: [{ kind: 'exp-zone', owner: 'me' }],
     },
     {
       kind: 'explain',
-      text: `[經] 的意思是「在經驗區表側時才有效」：這類卡的效果，要在經驗區裡、而且是表側的時候才會生效。\n高價賣出和低價買進的效果，都是在表側的它被蓋成裏側的那一刻發動。${NEXT}`,
+      text: `[經] 的意思是「在經驗區表側時才有效」，有兩種：\n像 Ex-流血這樣，表側時一直有效；像高價賣出這樣，表側的它被蓋成裏側的那一刻發動一次。`,
       highlight: [{ kind: 'exp-zone', owner: 'me' }],
     },
+    { kind: 'opponent-play', card: FOE_OPENING },
+    { kind: 'play', card: FIREBALL, text: '對手先攻出招了，現在是反擊步驟。打出火球。\n點擊或拖曳至戰鬥區。' },
     {
-      kind: 'explain',
-      text: `仔細看經驗區：高價賣出是表側，低價買進一開始就是裏側。\n你的裝備增益區放著布甲，收招時可以支付蓋 1，把最前面的表側經驗蓋成裏側。${NEXT}`,
-      highlight: [{ kind: 'exp-zone', owner: 'me' }, { kind: 'gear-zone', owner: 'me' }],
+      kind: 'choose', key: 'yes',
+      text: (ctx) => `你的總防禦現在是 ${mine(ctx).def}，Ex-流血讓它少了 1。\n火球的 [發] 要支付蓋 3，會從最前面的表側經驗開始蓋。請按「發動」。`,
+      highlight: [{ kind: 'total', stat: 'def', owner: 'me' }, { kind: 'exp-zone', owner: 'me' }],
     },
-    { kind: 'play', card: MY_OPENING, text: '先來出招吧。由你先攻，先手步驟出招。\n點擊或拖曳至戰鬥區。' },
-    { kind: 'opponent-play', card: FOE_REPLY },
-    {
-      kind: 'at-frame', match: { fx: 'pass', player: 'me' },
-      text: `你手中沒有範圍內的招式可以再出，自動收招了。\n收招時，布甲的效果可以發動。${NEXT}`,
-      highlight: [{ kind: 'gear-zone', owner: 'me' }],
-    },
-    { kind: 'choose', key: 'yes', text: '畫面問你是否發動布甲，需要支付蓋 1。\n請按「發動」。' },
     {
       kind: 'at-frame', match: { fx: 'cost', player: 'me' },
-      text: (ctx) =>
-        `支付費用：最前面的 ${fxOf(ctx, 'cost').cover} 張表側經驗翻成了裏側，那就是高價賣出。${NEXT}`,
-      highlight: [{ kind: 'exp-zone', owner: 'me' }],
+      text: (ctx) => `最前面的 ${fxOf(ctx, 'cost').cover} 張表側經驗翻成了裏側，Ex-流血也在裡面。\nEx-流血變成裏側就失效，你的總防禦回到 ${mine(ctx).def}。`,
+      highlight: [{ kind: 'exp-zone', owner: 'me' }, { kind: 'total', stat: 'def', owner: 'me' }],
     },
     {
       kind: 'at-frame', match: { fx: 'info' },
-      text: (ctx) =>
-        `高價賣出被蓋成裏側，它的 [經] 發動了：抽 1。\n你的手牌現在有 ${mine(ctx).hand.length} 張。${NEXT}`,
+      text: (ctx) => `高價賣出也被蓋成裏側，它的 [經] 在這一刻發動了：抽 1。\n你的手牌現在有 ${mine(ctx).hand.length} 張。`,
       highlight: [{ kind: 'hand-count', owner: 'me' }, { kind: 'exp-zone', owner: 'me' }],
     },
     {
       kind: 'explain',
-      text: `低價買進一開始就是裏側，所以沒有反應。\n同樣是 [經]，表側的會發動，裏側的不會。${NEXT}`,
-      highlight: [{ kind: 'exp-zone', owner: 'me' }],
-    },
-    {
-      kind: 'explain',
       text: (ctx) => {
         const { faceUp, total } = expCounts(mine(ctx));
-        return `高價賣出現在也變成裏側了，之後不再有效。\n經驗區共 ${total} 張，其中 ${faceUp} 張表側。這就是蓋 X 的代價。\n點擊畫面結束這一課。`;
+        return `經驗區共 ${total} 張，現在只剩 ${faceUp} 張表側。\n變成裏側的 [經] 之後都不再有效，所以支付蓋 X 時，要留意會蓋掉哪些經驗。`;
       },
       highlight: [{ kind: 'exp-zone', owner: 'me' }],
     },
   ],
 };
+

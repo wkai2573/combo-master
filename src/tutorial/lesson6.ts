@@ -1,5 +1,5 @@
 import { foe, mine } from './kit';
-import { fxOf, NEXT, repeat, type TutorialChapter } from './script';
+import { fxOf, repeat, type TutorialChapter } from './script';
 
 /** 玩家反擊步驟打出的招式：火球（打出時發動，蓋 3，對手直擊 2），連擊值 3 */
 const FIREBALL = '火球';
@@ -20,36 +20,36 @@ export const ON_PLAY_6: TutorialChapter = {
   steps: [
     {
       kind: 'explain',
-      text: `招式卡的卡面最前面有一個小框，叫做「標籤」，它說明這張卡的效果在什麼時機生效。\n你手上的火球，最前面的框寫著 [發]。${NEXT}`,
+      text: `招式卡的卡面最前面有一個小框，叫做「標籤」，它說明這張卡的效果在什麼時機生效。\n你手上的火球，最前面的框寫著 [發]。`,
       highlight: [{ kind: 'hand-card', cardId: FIREBALL }],
     },
     {
       kind: 'explain',
-      text: `[發] 的意思是「打出時發動」：這張招式一打出，效果就發動。\n不論在哪個步驟打出，都是一樣的。${NEXT}`,
+      text: `[發] 的意思是「打出時發動」：這張招式一打出，效果就發動。\n不論在哪個步驟打出，都是一樣的。`,
     },
     { kind: 'opponent-play', card: FOE_OPENING },
     {
       kind: 'explain',
-      text: `這一回合由對手先攻，他在先手步驟打出了招式。\n你是後攻方，要在反擊步驟出招。${NEXT}`,
+      text: `這一回合由對手先攻，他在先手步驟打出了招式。\n你是後攻方，要在反擊步驟出招。`,
       highlight: [{ kind: 'combat-zones' }],
     },
     { kind: 'play', card: FIREBALL, text: '我們在反擊步驟打出火球。\n點擊或拖曳至戰鬥區。' },
     { kind: 'choose', key: 'yes', text: '火球一打出，[發] 就發動：支付蓋 3，對手直擊 2。\n畫面問你是否發動，請按「發動」。' },
     {
       kind: 'at-frame', match: { fx: 'cost', player: 'me' },
-      text: (ctx) => `支付費用：最前面的 ${fxOf(ctx, 'cost').cover} 張表側經驗翻成了裏側。${NEXT}`,
+      text: (ctx) => `支付費用：最前面的 ${fxOf(ctx, 'cost').cover} 張表側經驗翻成了裏側。`,
       highlight: [{ kind: 'exp-zone', owner: 'me' }],
     },
     {
       kind: 'at-frame', match: { fx: 'info' },
       text: (ctx) =>
-        `[發] 的效果發動：對手直擊 2，牌組上方的 2 張卡直接放進棄牌區。\n對手的牌組現在剩 ${foe(ctx).deckCount} 張。${NEXT}`,
+        `[發] 的效果發動：對手直擊 2，牌組上方的 2 張卡直接放進棄牌區。\n對手的牌組現在剩 ${foe(ctx).deckCount} 張。`,
       highlight: [{ kind: 'deck-count', owner: 'opp' }],
     },
     {
       kind: 'explain',
       text: (ctx) =>
-        `你的經驗區有 ${mine(ctx).exp.length} 張卡，其中 ${mine(ctx).exp.filter((c) => c.covered).length} 張剛被蓋成裏側。\n[發] 只看「打出的那一刻」，在先手步驟或反擊步驟打出，都會發動。\n點擊畫面結束這一課。`,
+        `你的經驗區有 ${mine(ctx).exp.length} 張卡，其中 ${mine(ctx).exp.filter((c) => c.covered).length} 張剛被蓋成裏側。\n[發] 只看「打出的那一刻」，在先手步驟或反擊步驟打出，都會發動。`,
       highlight: [{ kind: 'exp-zone', owner: 'me' }],
     },
   ],

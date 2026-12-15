@@ -33,11 +33,14 @@ describe('教學課程的完成紀錄', () => {
       'lianji.tutorial.done.1': '1', 'lianji.tutorial.done.2': '1', 'lianji.tutorial.done.stunt': '1', 'lianji.tutorial.done.10': '1',
       'lianji.tutorial.done.12': '1', 'lianji.tutorial.done.13': '1',
     });
-    const courseNumbers = [1, 2, 3, 4, 5, 12, 13];
-    expect(doneLessons(courseNumbers, s)).toEqual(new Set([1, 3, 4, 5, 13]));
+    const courseNumbers = [1, 2, 3, 4, 5, 12, 13, 14];
+    // 第 14 課「特技」沿用舊的特技紀錄；第 3 課「重複連擊」是新課，用自己的編號
+    expect(doneLessons(courseNumbers, s)).toEqual(new Set([1, 4, 5, 13, 14]));
     setLessonDone(2, s);
     expect(s.getItem('lianji.tutorial.done.14')).toBe('1');
-    expect(doneLessons(courseNumbers, s)).toEqual(new Set([1, 2, 3, 4, 5, 13]));
+    setLessonDone(3, s);
+    expect(s.getItem('lianji.tutorial.done.15')).toBe('1');
+    expect(doneLessons(courseNumbers, s)).toEqual(new Set([1, 2, 3, 4, 5, 13, 14]));
   });
 
   it('舊版的單一完成旗標作廢：不影響新紀錄', () => {

@@ -3,6 +3,7 @@ import { COVER_COST_4 } from './lesson4';
 import { RAGE_DAMAGE_5 } from './lesson5';
 import { ON_PLAY_6 } from './lesson6';
 import { OPENING_7 } from './lesson7';
+import { REPEAT_COMBO } from './repeatCombo';
 import { STUNT } from './stunt';
 import { TOP_8 } from './lesson8';
 import { PURSUIT_9 } from './lesson9';
@@ -11,7 +12,7 @@ import { CORE_COMBAT, FULL_TURN, PURSUIT_BASICS, RANGE_COMBAT } from './firstLes
 import type { TutorialChapter } from './script';
 
 /** 課程清單的分組，依這個順序顯示標題。分組只影響清單的顯示，不影響編號、完成紀錄與推薦 */
-export const LESSON_GROUPS = ['基礎', '卡片標籤'] as const;
+export const LESSON_GROUPS = ['基礎', '卡片標籤', '進階'] as const;
 export type LessonGroup = (typeof LESSON_GROUPS)[number];
 
 /** 一堂教學課：課程清單上的一列，加上這一課用的章節 */
@@ -52,7 +53,16 @@ export const LESSONS: TutorialLesson[] = [
     chapter: RANGE_COMBAT,
   },
   {
-    no: 3, id: 12,
+    no: 3, id: 15,
+    group: '基礎',
+    title: '重複連擊',
+    blurb: '同連擊值連續出招，占用破格容量',
+    minutes: 2,
+    summary: '你已經學會重複連擊：同一個連擊值從第二張起，每張占用 1 點破格容量，每回合的基礎上限是 1 點。',
+    chapter: REPEAT_COMBO,
+  },
+  {
+    no: 4, id: 12,
     group: '基礎',
     title: '追擊',
     blurb: '看懂翻牌為什麼成功或失敗',
@@ -61,22 +71,13 @@ export const LESSONS: TutorialLesson[] = [
     chapter: PURSUIT_BASICS,
   },
   {
-    no: 4, id: 13,
+    no: 5, id: 13,
     group: '基礎',
     title: '完整回合',
     blurb: '走完歸還、抽牌、爆發與增益，自己打贏對局',
     minutes: 4,
     summary: '你已經完成一個回合，並自己出招打贏了教官！',
     chapter: FULL_TURN,
-  },
-  {
-    no: 5, id: 2,
-    group: '基礎',
-    title: '破格容量與特技',
-    blurb: '捨棄同連擊值的手牌，打出占用破格容量的特技',
-    minutes: 3,
-    summary: '你已經學會在反擊步驟捨棄一張手牌，把同原始連擊值的招式打入特技區，占用 1 點破格容量。',
-    chapter: STUNT,
   },
   {
     no: 6, id: 4,
@@ -147,8 +148,17 @@ export const LESSONS: TutorialLesson[] = [
     title: '[經] 表側經驗',
     blurb: '在經驗區表側才有效，被蓋成裏側就失效',
     minutes: 3,
-    summary: '你已經學會 [經]：只有在經驗區表側時才有效，被蓋成裏側的當下觸發蓋反應，之後就不再有效。',
+    summary: '你已經學會 [經]：只在經驗區表側時有效。持續型的效果被蓋成裏側就消失，被蓋時觸發的效果在翻成裏側的那一刻發動一次。',
     chapter: FACE_UP_EXP_10,
+  },
+  {
+    no: 14, id: 2,
+    group: '進階',
+    title: '特技',
+    blurb: '反擊步驟捨棄同連擊值的手牌，打出不看範圍的特技',
+    minutes: 3,
+    summary: '你已經學會特技出招：在反擊步驟捨棄一張手牌，把同原始連擊值的招式打入特技區。特技不看出招範圍，也不改變範圍，占用 1 點破格容量。',
+    chapter: STUNT,
   },
 ];
 

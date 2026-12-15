@@ -30,7 +30,7 @@ function reach(s: TutorialSession, text: string) {
 }
 
 function freePlay(reporter?: RecordReporter) {
-  const s = new TutorialSession(reporter, getLesson(4));
+  const s = new TutorialSession(reporter, getLesson(5));
   reach(s, '打贏這場戰鬥吧');
   s.advance();
   expect(s.getState().tutorial!.awaiting).toBe('free');
@@ -62,8 +62,8 @@ describe('攻防、追擊與接續回合', () => {
     expect(isLessonDone(1)).toBe(true);
   });
 
-  it('第 3 課停在我方追擊成功，第 4 課用同一個場面直接從傷害計算開始', () => {
-    const pursuit = new TutorialSession(undefined, getLesson(3));
+  it('第 4 課停在我方追擊成功，第 5 課用同一個場面直接從傷害計算開始', () => {
+    const pursuit = new TutorialSession(undefined, getLesson(4));
     reach(pursuit, '對手翻到');
     const failure = pursuit.getState();
     expect(failure.batch.frames.at(-1)?.fx).toMatchObject({ type: 'flipResult', player: 1, ok: false });
@@ -81,11 +81,11 @@ describe('攻防、追擊與接續回合', () => {
     expect(lesson.highlight).toContainEqual({ kind: 'pursuit-card', owner: 'me', parts: ['atk', 'def'] });
     expect(lesson.highlight).toContainEqual({ kind: 'total', stat: 'def', owner: 'me' });
     driveToEnd(pursuit);
-    expect(pursuit.getState().tutorial!.ending?.next).toMatchObject({ no: 4 });
+    expect(pursuit.getState().tutorial!.ending?.next).toMatchObject({ no: 5 });
     expect(view(pursuit).winner).toBeNull();
-    expect(isLessonDone(3)).toBe(true);
+    expect(isLessonDone(4)).toBe(true);
 
-    const fullTurn = new TutorialSession(undefined, getLesson(4));
+    const fullTurn = new TutorialSession(undefined, getLesson(5));
     expect(fullTurn.getState().batch.frames.map((f) => f.fx.type)).toEqual(['calc']);
     expect(view(fullTurn).players).toEqual(success.view!.players);
     expect(view(fullTurn).players.map((p) => p.deckCount)).toEqual([10, 13]);
@@ -113,21 +113,21 @@ describe('攻防、追擊與接續回合', () => {
   });
 });
 
-describe('第 4 課的自由操作與重試', () => {
+describe('第 5 課的自由操作與重試', () => {
   it.each([['A1', 'A23'], ['A23', null], ['A17', null]])('開場 %s 有合法的勝路', (first, again) => {
     const reporter: RecordReporter = { submit: vi.fn(), flush: async () => ({ sent: 0, left: 0 }) };
     const s = freePlay(reporter);
     const v = view(s);
     expect(v).toMatchObject({ turn: 2, first: 0, phase: '先手' });
     expect(v.players[0].exp).toHaveLength(4);
-    expect(v.players[0].gear.map((c) => c.id)).toEqual([cardTable.uids.E4]);
+    expect(v.players[0].gear.map((c) => c.id)).toEqual(['練習木劍']);
     expect(gatePrompt(s.getState().tutorial, v.prompt)).toBe(v.prompt);
     expect(v.prompt!.options.map((o) => o.cardId).sort()).toEqual(['A1', 'A23', 'A17'].map((id) => cardTable.uids[id]).sort());
     play(s, first);
     if (again) play(s, again);
     expect(view(s).winner).toBe(0);
-    expect(s.getState().tutorial!.ending?.next).toMatchObject({ no: 5 });
-    expect(isLessonDone(4)).toBe(true);
+    expect(s.getState().tutorial!.ending?.next).toMatchObject({ no: 6 });
+    expect(isLessonDone(5)).toBe(true);
     expect(reporter.submit).not.toHaveBeenCalled();
   });
 
@@ -141,7 +141,7 @@ describe('第 4 課的自由操作與重試', () => {
       s.submit(['pass']);
       expect(view(s).winner).toBe(1);
       expect(s.getState().tutorial).toMatchObject({ retry: true, finished: false });
-      expect(isLessonDone(4)).toBe(false);
+      expect(isLessonDone(5)).toBe(false);
       s.advance();
       expect(view(s)).toEqual(checkpoint);
       expect(s.getState().batch).toMatchObject({ frames: [], fresh: true });

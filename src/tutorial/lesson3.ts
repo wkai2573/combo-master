@@ -1,7 +1,7 @@
 import { getCharacter } from '../data/cards';
 import { 修行者覺醒攻擊加成 } from '../data/tutorialCharacters';
 import { FOE_HAND, FOE_REPLY, MY_BURST, MY_HAND, MY_OPENING, meOf, mine } from './kit';
-import { fxOf, NEXT, repeat, type TextContext, type TutorialChapter } from './script';
+import { fxOf, repeat, type TextContext, type TutorialChapter } from './script';
 
 /** 我方角色覺醒需要的經驗張數 */
 const expReq = (ctx: TextContext): number => getCharacter(mine(ctx).charId).expReq;
@@ -19,23 +19,23 @@ export const AWAKENING_3: TutorialChapter = {
   steps: [
     {
       kind: 'explain',
-      text: (ctx) => `你的經驗區目前有 ${mine(ctx).exp.length} 張卡，而${getCharacter(mine(ctx).charId).name}覺醒需要 ${expReq(ctx)} 張。\n再放進 1 張，就會進入覺醒。${NEXT}`,
+      text: (ctx) => `你的經驗區目前有 ${mine(ctx).exp.length} 張卡，而${getCharacter(mine(ctx).charId).name}覺醒需要 ${expReq(ctx)} 張。\n再放進 1 張，就會進入覺醒。`,
       highlight: [{ kind: 'exp-zone', owner: 'me' }],
     },
     { kind: 'play', card: MY_BURST, text: '這一次的爆發，就能讓你覺醒。\n把被框起來的手牌放進經驗區。\n點擊或拖曳至經驗區。' },
     {
       kind: 'at-frame', match: { fx: 'awakened', player: 'me' },
-      text: (ctx) => `經驗區有 ${mine(ctx).exp.length} 張，達到覺醒需要的 ${expReq(ctx)} 張，進入覺醒了！\n角色名旁邊會出現「覺醒」標示。${NEXT}`,
+      text: (ctx) => `經驗區有 ${mine(ctx).exp.length} 張，達到覺醒需要的 ${expReq(ctx)} 張，進入覺醒了！\n角色名旁邊會出現「覺醒」標示。`,
       highlight: [{ kind: 'awaken-mark', owner: 'me' }, { kind: 'exp-zone', owner: 'me' }],
     },
     {
       kind: 'explain',
-      text: `修行者的覺醒效果是：我方總攻擊 +${修行者覺醒攻擊加成}。\n這是覺醒中的數值加成，不需要發動。${NEXT}`,
+      text: `修行者的覺醒效果是：我方總攻擊 +${修行者覺醒攻擊加成}。\n這是覺醒中的數值加成，不需要發動。`,
       highlight: [{ kind: 'awaken-mark', owner: 'me' }],
     },
     {
       kind: 'explain',
-      text: (ctx) => `覺醒不是永久的：經驗區的張數一旦低於 ${expReq(ctx)} 張就會退出覺醒，之後再次達標，會視為重新覺醒。\n接著打一段簡短戰鬥，看看覺醒的加成。${NEXT}`,
+      text: (ctx) => `覺醒不是永久的：經驗區的張數一旦低於 ${expReq(ctx)} 張就會退出覺醒，之後再次達標，會視為重新覺醒。\n接著打一段簡短戰鬥，看看覺醒的加成。`,
       highlight: [{ kind: 'exp-zone', owner: 'me' }],
     },
 
@@ -47,10 +47,10 @@ export const AWAKENING_3: TutorialChapter = {
       kind: 'at-frame', match: { fx: 'calc' },
       text: (ctx) => {
         const atk = fxOf(ctx, 'calc').atk[meOf(ctx)];
-        return `你的總攻擊是 ${atk}，其中 ${修行者覺醒攻擊加成} 點是覺醒的加成，沒有覺醒的話只有 ${atk - 修行者覺醒攻擊加成}。${NEXT}`;
+        return `你的總攻擊是 ${atk}，其中 ${修行者覺醒攻擊加成} 點是覺醒的加成，沒有覺醒的話只有 ${atk - 修行者覺醒攻擊加成}。`;
       },
       highlight: [{ kind: 'total', stat: 'atk' }, { kind: 'awaken-mark', owner: 'me' }],
     },
-    { kind: 'explain', text: '覺醒中的角色效果，會直接反映在總攻擊與總防禦上。\n點擊畫面結束這一課。' },
+    { kind: 'explain', text: '覺醒中的角色效果，會直接反映在總攻擊與總防禦上。' },
   ],
 };

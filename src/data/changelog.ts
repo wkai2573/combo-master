@@ -21,6 +21,18 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.104.0',
+    date: '2026-12-15',
+    items: [
+      { type: 'add', text: '新手教學新增「重複連擊」一課，接在出招範圍之後，教同連擊值連續出招會占用破格容量。' },
+      { type: 'change', text: '新手教學的特技課移到新的「進階」分組，並補上特技不看出招範圍、也不改變範圍，只能在反擊步驟使用。' },
+      { type: 'change', text: '新手教學的說明框加上「繼續」與「上一句」按鈕：點卡片可以看卡片說明，不會跳到下一步；上一句只重看文字，局面不會倒回。' },
+      { type: 'change', text: '完整回合一課改用教學專用的練習木劍，看得到總攻擊 +1，並說明爆發會讓牌組變少；自由出招前多一句提示。' },
+      { type: 'change', text: '[經] 一課同時示範一直有效與被蓋時發動兩種效果。' },
+      { type: 'fix', text: '[先] 一課的傷害計算不再混進追擊成功的攻擊力，[追] 一課改正總攻擊的說法。' },
+    ],
+  },
+  {
     version: '0.103.0',
     date: '2026-12-11',
     items: [

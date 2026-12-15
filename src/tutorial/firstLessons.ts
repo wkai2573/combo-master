@@ -1,8 +1,8 @@
 import { getCard } from '../data/cards';
 import { meOf, mine } from './kit';
-import { comboRange, fxOf, NEXT, repeat, type TextContext, type TutorialChapter } from './script';
+import { comboRange, fxOf, repeat, type TextContext, type TutorialChapter } from './script';
 
-const playInstruction = '\n點擊框起的手牌，或拖曳至戰鬥區。';
+const playInstruction = '\n點擊或拖曳至戰鬥區。';
 const opening = '黑桃8';
 const defend = '紅心2';
 const attack = '紅心6';
@@ -24,7 +24,7 @@ export const CORE_COMBAT: TutorialChapter = {
     { kind: 'opponent-play', card: opening },
     {
       kind: 'at-frame', match: { fx: 'play', player: 'opp', card: opening }, hideHand: true,
-      text: `新人你好，讓我教你怎麼打倒眼前的敵人吧！${NEXT}`,
+      text: `新人你好，讓我教你怎麼打倒眼前的敵人吧！`,
       highlight: [{ kind: 'combat-cards', owner: 'opp', cardId: opening }],
     },
     {
@@ -34,7 +34,7 @@ export const CORE_COMBAT: TutorialChapter = {
     },
     {
       kind: 'at-frame', match: { fx: 'pass', player: 'opp' },
-      text: `他收招了，這回合只剩你能繼續出招。${NEXT}`,
+      text: `他收招了，這回合只剩你能繼續出招。`,
       highlight: [{ kind: 'pass-text', owner: 'opp' }],
     },
     {
@@ -43,21 +43,21 @@ export const CORE_COMBAT: TutorialChapter = {
     },
     {
       kind: 'at-frame', match: { fx: 'flip-result', player: 'me', ok: false },
-      text: `看來雙方都很菜，之後再教你什麼是追擊。現在先專注在這次攻防上。${NEXT}`,
+      text: `看來雙方都很菜，之後再教你什麼是追擊。現在先專注在這次攻防上。`,
       highlight: [{ kind: 'result-text', ok: false }],
     },
     {
       kind: 'at-frame', match: { fx: 'calc' },
-      text: (ctx) => `${damageLine(ctx, 'me')}\n總攻擊減去總防禦，傷害最低是 0。${NEXT}`,
+      text: (ctx) => `${damageLine(ctx, 'me')}\n總攻擊減去總防禦，傷害最低是 0。`,
       highlight: [{ kind: 'total', stat: 'atk', owner: 'opp' }, { kind: 'total', stat: 'def', owner: 'me' }, { kind: 'damage-result', owner: 'me' }],
     },
     {
-      kind: 'explain', text: (ctx) => `你也會攻擊對手。${damageLine(ctx, 'opp')}\n雙方的傷害會一起結算。${NEXT}`,
+      kind: 'explain', text: (ctx) => `你也會攻擊對手。${damageLine(ctx, 'opp')}\n雙方的傷害會一起結算。`,
       highlight: [{ kind: 'total', stat: 'atk', owner: 'me' }, { kind: 'total', stat: 'def', owner: 'opp' }, { kind: 'damage-result', owner: 'opp' }],
     },
     {
       kind: 'at-frame', match: { fx: 'game-end' },
-      text: (ctx) => `你的牌組還剩 ${mine(ctx).deckCount} 張，對手已經歸零。你贏了！${NEXT}`,
+      text: (ctx) => `你的牌組還剩 ${mine(ctx).deckCount} 張，對手已經歸零。你贏了！`,
       highlight: [{ kind: 'deck-count', owner: 'opp' }],
     },
   ],
@@ -67,7 +67,8 @@ const reply = '梅花5';
 const enemy = '梅花6';
 const pursuit = '黑桃9';
 const burst = '黑桃2';
-const equipment = '招財貓';
+/** 增益階段裝上的教學專用武器：我方 +1+0，裝著就一直有效 */
+const equipment = '練習木劍';
 
 const pursuitSetup = {
   characters: ['見習生', '教官'],
@@ -102,18 +103,18 @@ export const PURSUIT_BASICS: TutorialChapter = {
       kind: 'at-frame', match: { fx: 'banner', name: '追擊階段' },
       text: (ctx) => {
         const [lo, hi] = comboRange(ctx.view)!;
-        return `雙方都有招式，而且都收招了。先攻方先翻牌組頂的 1 張牌。\n現在的範圍是 ${lo}～${hi}，兩端都算。${NEXT}`;
+        return `雙方都有招式，而且都收招了。先攻方先翻牌組頂的 1 張牌。\n現在的範圍是 ${lo}～${hi}，兩端都算。`;
       },
       highlight: [{ kind: 'top-combos' }, { kind: 'pursuit-step' }],
     },
     {
       kind: 'at-frame', match: { fx: 'flip-result', player: 'opp', ok: false },
-      text: (ctx) => pursuitResult(ctx, false) + NEXT,
+      text: (ctx) => pursuitResult(ctx, false),
       highlight: [{ kind: 'judge-card', parts: ['combo'] }, { kind: 'result-text', ok: false }, { kind: 'hand-count', owner: 'opp' }],
     },
     {
       kind: 'at-frame', match: { fx: 'flip-result', player: 'me', ok: true },
-      text: (ctx) => pursuitResult(ctx, true) + NEXT,
+      text: (ctx) => pursuitResult(ctx, true),
       highlight: [{ kind: 'judge-card', parts: ['combo'] }, { kind: 'result-text', ok: true }],
     },
     {
@@ -121,7 +122,7 @@ export const PURSUIT_BASICS: TutorialChapter = {
       text: (ctx) => {
         const { atk, def } = mine(ctx);
         const card = getCard(pursuit);
-        return `這張追擊卡的攻擊力是 ${card.atk}，總攻擊從 ${atk - card.atk} 增加到 ${atk}。\n它的防禦力是 ${card.def}，總防禦仍是 ${def}。\n下一課會用這個局面計算傷害。${NEXT}`;
+        return `這張追擊卡的攻擊力是 ${card.atk}，總攻擊從 ${atk - card.atk} 增加到 ${atk}。\n它的防禦力是 ${card.def}，總防禦仍是 ${def}。\n下一課會用這個局面計算傷害。`;
       },
       highlight: [
         { kind: 'pursuit-card', owner: 'me', parts: ['atk', 'def'] },
@@ -141,53 +142,57 @@ export const FULL_TURN: TutorialChapter = {
     { kind: 'auto-play', card: reply },
     {
       kind: 'at-frame', match: { fx: 'calc' }, skipEarlier: true,
-      text: (ctx) => `剛才的追擊讓你的總攻擊變成 ${mine(ctx).atk}。\n${damageLine(ctx, 'opp')}\n${damageLine(ctx, 'me')}${NEXT}`,
+      text: (ctx) => `剛才的追擊讓你的總攻擊變成 ${mine(ctx).atk}。\n${damageLine(ctx, 'opp')}\n${damageLine(ctx, 'me')}`,
       highlight: [{ kind: 'pursuit-card', owner: 'me', parts: ['atk'] }, { kind: 'total', stat: 'atk', owner: 'me' }],
     },
     {
       kind: 'at-frame', match: { fx: 'damage' },
-      text: `每受到 1 點傷害，就從牌組移 1 張卡到怒氣區。${NEXT}`,
+      text: `每受到 1 點傷害，就從牌組移 1 張卡到怒氣區。`,
       highlight: [{ kind: 'deck-count', owner: 'me' }, { kind: 'rage-zone', owner: 'me' }],
     },
     {
-      kind: 'explain', text: `接下來是歸還。看看你打出的招式和追擊卡會去哪裡。${NEXT}`,
+      kind: 'explain', text: `接下來是歸還。看看你打出的招式和追擊卡會去哪裡。`,
       highlight: [{ kind: 'combat-side', owner: 'me' }, { kind: 'exp-zone', owner: 'me' }],
     },
     {
       kind: 'at-frame', match: { fx: 'return' },
-      text: (ctx) => `歸還後，你的經驗區多了 ${fxOf(ctx, 'return').count[meOf(ctx)]} 張牌。招式先進去，追擊卡接在後面。${NEXT}`,
+      text: (ctx) => `歸還後，你的經驗區多了 ${fxOf(ctx, 'return').count[meOf(ctx)]} 張牌。招式先進去，追擊卡接在後面。`,
       highlight: [{ kind: 'combat-side', owner: 'me' }, { kind: 'exp-zone', owner: 'me' }],
     },
     {
       kind: 'at-frame', match: { fx: 'turn-end' },
-      text: `回合結束，先攻方與後攻方交換。下一回合換你先攻！${NEXT}`,
+      text: `回合結束，先攻方與後攻方交換。下一回合換你先攻！`,
       highlight: [{ kind: 'phase', phase: '回合結束' }, { kind: 'initiative' }],
     },
     {
       kind: 'at-frame', match: { fx: 'draw' },
-      text: `回合開始時先處理效果，接著雙方各抽 1 張。第 1 回合會略過抽牌和爆發。${NEXT}`,
+      text: `回合開始時先處理效果，接著雙方各抽 1 張。第 1 回合會略過抽牌和爆發。`,
       highlight: [{ kind: 'phase', phase: '抽牌' }, { kind: 'deck-count', owner: 'me' }, { kind: 'hand-count', owner: 'me' }],
     },
     {
       kind: 'play', card: burst,
-      text: '爆發時，可以把 1 張手牌放進經驗區，再抽 2 張。這次試著用框起的牌爆發。\n點擊它，或拖曳至經驗區。',
+      text: '爆發時，可以把 1 張手牌放進經驗區，再抽 2 張。這次試著用框起的牌爆發。\n點擊或拖曳至經驗區。',
       highlight: [{ kind: 'phase', phase: '爆發' }, { kind: 'exp-zone', owner: 'me' }],
     },
     {
       kind: 'at-frame', match: { fx: 'burst', player: 'me' },
-      text: (ctx) => `你抽了 2 張牌，經驗區現在有 ${mine(ctx).exp.length} 張。${NEXT}`,
-      highlight: [{ kind: 'exp-zone', owner: 'me' }, { kind: 'hand-count', owner: 'me' }],
+      text: (ctx) => `你抽了 2 張牌，經驗區現在有 ${mine(ctx).exp.length} 張。\n抽的牌來自牌組，牌組也少了 2 張，剩 ${mine(ctx).deckCount} 張。牌組就是生命，爆發是用生命換手牌和經驗。`,
+      highlight: [{ kind: 'exp-zone', owner: 'me' }, { kind: 'hand-count', owner: 'me' }, { kind: 'deck-count', owner: 'me' }],
     },
     { kind: 'opponent-skip' },
     {
       kind: 'play', card: equipment,
-      text: (ctx) => `增益階段可以打出 1 張符合經驗需求的裝備或增益。你有 ${mine(ctx).exp.length} 張經驗，可以打出這張裝備。\n點擊它，或拖曳至裝備增益區。`,
+      text: (ctx) => `增益階段可以打出 1 張符合經驗需求的裝備或增益。你有 ${mine(ctx).exp.length} 張經驗，可以打出這張裝備。\n點擊或拖曳至裝備增益區。`,
       highlight: [{ kind: 'phase', phase: '增益' }, { kind: 'exp-zone', owner: 'me' }, { kind: 'hand-card', cardId: equipment, parts: ['exp'] }],
     },
     { kind: 'opponent-skip' },
     {
-      kind: 'explain', text: `準備完成，這回合由你先出招。\n${goal}${NEXT}`,
-      highlight: [{ kind: 'phase', phase: '先手' }, { kind: 'gear-zone', owner: 'me' }],
+      kind: 'explain', text: `練習木劍的效果是我方 +1+0：裝在裝備增益區，你的總攻擊就一直多 1。出招後可以在總攻擊看到。`,
+      highlight: [{ kind: 'gear-zone', owner: 'me' }],
+    },
+    {
+      kind: 'explain', text: `準備完成，這回合由你先出招。\n${goal}\n提示：雙方招式卡疊都是空的，手上的招式都在範圍內。攻擊力越高，對手的牌組掉得越多。`,
+      highlight: [{ kind: 'phase', phase: '先手' }, { kind: 'total', stat: 'atk', owner: 'me' }],
     },
     { kind: 'free-play', goal, opponentCard: enemy },
   ],
@@ -208,13 +213,13 @@ export const RANGE_COMBAT: TutorialChapter = {
       kind: 'at-frame', match: { fx: 'pass', player: 'opp' },
       text: (ctx) => {
         const [lo, hi] = comboRange(ctx.view)!;
-        return `雙方都有招式了。看兩邊招式卡疊頂牌的連擊值，現在的範圍是 ${lo}～${hi}，兩端都算。${NEXT}`;
+        return `雙方都有招式了。看兩邊招式卡疊頂牌的連擊值，現在的範圍是 ${lo}～${hi}，兩端都算。`;
       },
       highlight: [{ kind: 'top-combos' }],
     },
     {
       kind: 'explain',
-      text: `手上這張招式的連擊值是 ${getCard(rangeExample).combo}，現在還在範圍內。對手已經收招，你還能繼續出招。${NEXT}`,
+      text: `手上這張招式的連擊值是 ${getCard(rangeExample).combo}，現在還在範圍內。對手已經收招，你還能繼續出招。`,
       highlight: [{ kind: 'hand-card', cardId: rangeExample, parts: ['combo'] }, { kind: 'pass-text', owner: 'opp' }],
     },
     {
@@ -226,7 +231,7 @@ export const RANGE_COMBAT: TutorialChapter = {
       kind: 'at-frame', match: { fx: 'pass', player: 'me' },
       text: (ctx) => {
         const [lo, hi] = comboRange(ctx.view)!;
-        return `範圍縮到 ${lo}～${hi}。剛才那張連擊值 ${getCard(rangeExample).combo} 的招式超出範圍了。手上沒有合法招式，你就會自動收招。${NEXT}`;
+        return `範圍縮到 ${lo}～${hi}。剛才那張連擊值 ${getCard(rangeExample).combo} 的招式超出範圍了。手上沒有合法招式，你就會自動收招。`;
       },
       highlight: [{ kind: 'top-combos' }, { kind: 'hand-card', cardId: rangeExample, parts: ['combo'] }, { kind: 'pass-text', owner: 'me' }],
     },

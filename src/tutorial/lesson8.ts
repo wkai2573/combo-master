@@ -1,6 +1,6 @@
 import { getCard } from '../data/cards';
 import { mine } from './kit';
-import { NEXT, repeat, type TutorialChapter } from './script';
+import { repeat, type TutorialChapter } from './script';
 
 /** 玩家先打出的招式：戒備打擊（[頂]，在招式卡疊最上方時總攻擊 +1、總防禦 +2），連擊值 5 */
 const GUARD = '戒備打擊';
@@ -21,12 +21,12 @@ export const TOP_8: TutorialChapter = {
   steps: [
     {
       kind: 'explain',
-      text: `這一課看標籤 [頂]。\n你手上的戒備打擊，卡面最前面的框寫著 [頂]。${NEXT}`,
+      text: `這一課看標籤 [頂]。\n你手上的戒備打擊，卡面最前面的框寫著 [頂]。`,
       highlight: [{ kind: 'hand-card', cardId: GUARD }],
     },
     {
       kind: 'explain',
-      text: `[頂] 的意思是「在招式卡疊最上方時才有效」：最後打出的那張招式，就在最上方。\n被後來打出的招式蓋住，效果就失效。${NEXT}`,
+      text: `[頂] 的意思是「在招式卡疊最上方時才有效」：最後打出的那張招式，就在最上方。\n被後來打出的招式蓋住，效果就失效。`,
       highlight: [{ kind: 'combat-zones' }],
     },
     { kind: 'play', card: GUARD, text: '由你先攻，先手步驟打出戒備打擊。\n點擊或拖曳至戰鬥區。' },
@@ -35,7 +35,7 @@ export const TOP_8: TutorialChapter = {
       text: (ctx) => {
         const { atk, def } = getCard(GUARD);
         const me = mine(ctx);
-        return `戒備打擊在你的招式卡疊最上方，[頂] 生效：總攻擊 +${me.atk - atk}、總防禦 +${me.def - def}。\n你的總攻擊是 ${me.atk}（卡面 ${atk}），總防禦是 ${me.def}（卡面 ${def}）。${NEXT}`;
+        return `戒備打擊在你的招式卡疊最上方，[頂] 生效：總攻擊 +${me.atk - atk}、總防禦 +${me.def - def}。\n你的總攻擊是 ${me.atk}（卡面 ${atk}），總防禦是 ${me.def}（卡面 ${def}）。`;
       },
       highlight: [{ kind: 'total', stat: 'atk' }, { kind: 'total', stat: 'def' }],
     },
@@ -45,13 +45,13 @@ export const TOP_8: TutorialChapter = {
       kind: 'at-frame', match: { fx: 'pass', player: 'opp' },
       text: (ctx) => {
         const me = mine(ctx);
-        return `戒備打擊被蓋住了，不再是最上方，[頂] 失效，加成立刻消失。\n你的總攻擊變成 ${me.atk}，總防禦變成 ${me.def}，只剩兩張招式本身的數字。${NEXT}`;
+        return `戒備打擊被蓋住了，不再是最上方，[頂] 失效，加成立刻消失。\n你的總攻擊變成 ${me.atk}，總防禦變成 ${me.def}，只剩兩張招式本身的數字。`;
       },
       highlight: [{ kind: 'combat-cards', owner: 'me', cardId: GUARD }, { kind: 'total', stat: 'atk' }, { kind: 'total', stat: 'def' }],
     },
     {
       kind: 'explain',
-      text: `[頂] 只看你自己的招式卡疊，對手打出的招式不會蓋住你的戒備打擊。\n想讓 [頂] 持續有效，就別再往上疊其他招式。\n點擊畫面結束這一課。`,
+      text: `[頂] 只看你自己的招式卡疊，對手打出的招式不會蓋住你的戒備打擊。\n想讓 [頂] 持續有效，就別再往上疊其他招式。`,
     },
   ],
 };

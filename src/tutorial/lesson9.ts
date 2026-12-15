@@ -1,6 +1,6 @@
 import { getCard } from '../data/cards';
 import { FOE_HAND, FOE_REPLY, MY_HAND, MY_OPENING, mine } from './kit';
-import { comboRange, fxOf, NEXT, repeat, type TextContext, type TutorialChapter } from './script';
+import { comboRange, fxOf, repeat, type TextContext, type TutorialChapter } from './script';
 
 /** 玩家牌組頂的牌：地雷陷阱（成為追擊卡時總攻擊 +4），連擊值 3，在雙方招式 5 和 6 的範圍之外 */
 const MINE_TRAP = '地雷陷阱';
@@ -25,19 +25,19 @@ export const PURSUIT_9: TutorialChapter = {
   steps: [
     {
       kind: 'explain',
-      text: `這一課看標籤 [追]。\n這張卡不在你手上，而是在你的牌組最上方：地雷陷阱，卡面最前面的框寫著 [追]。${NEXT}`,
+      text: `這一課看標籤 [追]。\n這張卡不在你手上，而是在你的牌組最上方：地雷陷阱，卡面最前面的框寫著 [追]。`,
       highlight: [{ kind: 'deck', owner: 'me' }],
     },
     { kind: 'play', card: MY_OPENING, text: '先來走到追擊吧。由你先攻，先手步驟出招。\n點擊或拖曳至戰鬥區。' },
     { kind: 'opponent-play', card: FOE_REPLY },
     {
       kind: 'at-frame', match: { fx: 'banner', name: '追擊階段' },
-      text: `雙方手中都沒有範圍內的招式，都收招了，進入追擊。${NEXT}`,
+      text: `雙方手中都沒有範圍內的招式，都收招了，進入追擊。`,
       highlight: [{ kind: 'pursuit-step' }],
     },
     {
       kind: 'at-frame', match: { fx: 'flip', player: 'me' },
-      text: (ctx) => `追擊判定卡從牌組頂端翻出，先攻方先翻。\n你翻出的是${getCard(fxOf(ctx, 'flip').cardId).name}。${NEXT}`,
+      text: (ctx) => `追擊判定卡從牌組頂端翻出，先攻方先翻。\n你翻出的是${getCard(fxOf(ctx, 'flip').cardId).name}。`,
       highlight: [{ kind: 'deck-count', owner: 'me' }, { kind: 'judge-card' }],
     },
     {
@@ -45,7 +45,7 @@ export const PURSUIT_9: TutorialChapter = {
       text: (ctx) => {
         const [lo, hi] = comboRange(ctx.view)!;
         const { cardId } = fxOf(ctx, 'flipResult');
-        return `目前範圍是${lo}~${hi}，而翻出來的連擊值是${getCard(cardId).combo}，在這之外，所以追擊成功了。\n${getCard(cardId).name}成為你的追擊卡。${NEXT}`;
+        return `目前範圍是 ${lo}～${hi}，而翻出來的連擊值是 ${getCard(cardId).combo}，在這之外，所以追擊成功了。\n${getCard(cardId).name}成為你的追擊卡。`;
       },
       highlight: [{ kind: 'result-text', ok: true }, { kind: 'top-combos' }, { kind: 'judge-card', parts: ['combo'] }],
     },
@@ -54,13 +54,13 @@ export const PURSUIT_9: TutorialChapter = {
       text: (ctx) => {
         const me = mine(ctx);
         const card = getCard(fxOf(ctx, 'flipResult').cardId);
-        return `追擊成功，[追] 發動了：${card.name}的總攻擊 +${me.atk - printedAtk(ctx)}。\n你的總攻擊是 ${me.atk}，其中包含它卡面的攻擊力 ${card.atk}。${NEXT}`;
+        return `追擊成功，${card.name}的 [追] 發動了：我方總攻擊 +${me.atk - printedAtk(ctx)}。\n你的總攻擊是 ${me.atk}，其中包含它卡面的攻擊力 ${card.atk}。`;
       },
       highlight: [{ kind: 'pursuit-card', owner: 'me', parts: ['atk'] }, { kind: 'total', stat: 'atk' }],
     },
     {
       kind: 'explain',
-      text: `[追] 是成為追擊卡的那張卡自己的效果，只有追擊成功才發動，不是從手牌打出時發動，這和 [發] 完全不同。\n點擊畫面結束這一課。`,
+      text: `[追] 是成為追擊卡的那張卡自己的效果，只有追擊成功才發動，不是從手牌打出時發動，這和 [發] 完全不同。`,
     },
   ],
 };

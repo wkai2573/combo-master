@@ -123,13 +123,13 @@ export function matchesFrame(m: FrameMatch, frame: Frame, me: PlayerId): boolean
 
 /**
  * 教學的一步：
- * - explain：顯示文字與高亮目標，等玩家點畫面。接在停在影格後面時，畫面維持停住的那一格
+ * - explain：顯示文字與高亮目標，等玩家按「繼續」。接在停在影格後面時，畫面維持停住的那一格
  * - opponent-play：對手照腳本回應目前的提示，打出指定的牌
  * - opponent-skip：對手略過目前可略過的提示，也就是不爆發
  * - auto-play、auto-skip：重放玩家的指定出牌或略過
  * - play：顯示文字，要求玩家選擇手牌中指定的牌（這張牌會高亮），其他選擇與略過都被拒絕
  * - choose：顯示文字，要求玩家選擇提示裡指定的按鈕選項，像是確認發動，其他選擇、不發動與略過都被拒絕
- * - at-frame：把影格送到符合條件的那一格為止，剩下的先扣著，顯示說明等玩家點畫面；點完才繼續送
+ * - at-frame：把影格送到符合條件的那一格為止，剩下的先扣著，顯示說明等玩家按「繼續」；按了才繼續送
  * - free-play：交還操作權，直到分出勝負
  */
 export type TutorialStep =
@@ -222,11 +222,8 @@ export const calcText = (ctx: TextContext): string => {
   const line = (attacker: string, defender: string, victim: string, a: number, d: number, hurt: number) =>
     `${attacker}總攻擊 ${a} − ${defender}總防禦 ${d} = ${victim}受到 ${hurt} 點傷害${a < d ? '（不會小於 0）' : ''}`;
   return `${line('你的', '對手', '對手', atk[me], def[opp], dmg[opp])}
-${line('對手的', '你的', '你', atk[opp], def[me], dmg[me])}
-點擊畫面進入下一步。`;
+${line('對手的', '你的', '你', atk[opp], def[me], dmg[me])}`;
 };
 
 export const repeat = (id: string, n: number) => Array.from({ length: n }, () => id);
 
-/** 說明文字結尾提示玩家點擊 */
-export const NEXT = '\n點擊畫面進入下一步。';

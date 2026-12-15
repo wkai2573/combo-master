@@ -109,9 +109,32 @@ describe('課程清單', () => {
   });
 });
 
-describe('第 5 課：特技出招', () => {
-  it('捨棄同連擊值手牌、打入特技區，完成後接第 6 課', () => {
-    const s = start(5);
+describe('第 3 課：重複連擊', () => {
+  it('同連擊值的第二張占用 1 點破格容量，回合結束時說明每回合重算，完成後接第 4 課', () => {
+    const s = start(3);
+    expect(getLesson(3)).toMatchObject({ id: 15, group: '基礎' });
+    clickToAction(s);
+    choose(s, '黑桃5');
+    choose(s, '黑桃5');
+    expect(view(s).players[0].breakCapacity).toMatchObject({ used: 1 });
+    expect(view(s).players[0].moves.map((card) => card.id)).toEqual(['黑桃5', '黑桃5']);
+    const all = driveToEnd(s).join('\n');
+    expect(all).toContain('占用 1 點破格容量');
+    expect(all).toContain('每回合重新計算');
+    expect(isLessonDone(3)).toBe(true);
+    expect(progress(s).ending?.next).toEqual({ kind: 'lesson', no: 4, label: '下一課' });
+  });
+});
+
+describe('第 14 課：特技', () => {
+  it('在進階分組，沿用舊的特技完成紀錄', () => {
+    expect(getLesson(14)).toMatchObject({ id: 2, group: '進階', title: '特技' });
+    stored.set('lianji.tutorial.done.stunt', '1');
+    expect(isLessonDone(14)).toBe(true);
+  });
+
+  it('捨棄同連擊值手牌、打入特技區，說明特技不看範圍也不改變範圍，是最後一課', () => {
+    const s = start(14);
     clickToAction(s);
     choose(s, '黑桃5');
     choose(s, '黑桃5');
@@ -120,8 +143,10 @@ describe('第 5 課：特技出招', () => {
     choose(s, '黑桃5');
     expect(view(s).phase).toBe('反擊');
     expect(progress(s).awaiting).toEqual({ choose: 'stunt' });
+    expect(progress(s).text).toContain('反擊步驟');
     s.submit(['stunt']);
     expect(view(s).prompt?.dropZone).toBe('stunt');
+    expect(progress(s).text).toContain('不看出招範圍');
     choose(s, '梅花9');
     choose(s, '黑桃9');
     expect(view(s).players[0].discard).toHaveLength(0);
@@ -131,9 +156,11 @@ describe('第 5 課：特技出招', () => {
     expect(player.stunt.map((card) => card.id)).toEqual(['梅花9']);
     expect(player.moves.map((card) => card.id)).toEqual(['黑桃5']);
     expect(opponent.moves.map((card) => card.id)).toEqual(['黑桃6']);
-    expect(driveToEnd(s).join('\n')).toContain('占用 1 點破格容量');
-    expect(isLessonDone(5)).toBe(true);
-    expect(progress(s).ending?.next).toEqual({ kind: 'lesson', no: 6, label: '下一課' });
+    const all = driveToEnd(s).join('\n');
+    expect(all).toContain('範圍也沒變');
+    expect(all).toContain('占用 1 點破格容量');
+    expect(isLessonDone(14)).toBe(true);
+    expect(progress(s).ending?.next.kind).toBe('practice');
   });
 });
 
@@ -649,8 +676,9 @@ describe('第 10 課：[先] 先手步驟', () => {
     s.advance();
     const fx = s.getState().batch.frames.at(-1)!.fx as { type: string; atk: [number, number] };
     expect(fx.type).toBe('calc');
-    // 兩張伏擊 + 一次 [先] 的 +4 + 追擊成功的方塊4
-    expect(fx.atk[0]).toBe(getCard('伏擊').atk * 2 + 4 + getCard('方塊4').atk);
+    // 兩張伏擊 + 一次 [先] 的 +4；我方追擊翻到範圍內的方塊8，失敗，不加攻擊
+    expect(fx.atk[0]).toBe(getCard('伏擊').atk * 2 + 4);
+    expect(s.getState().view!.players[0].pursuit).toHaveLength(0);
     expect(progress(s).text).toContain(`你的總攻擊 ${fx.atk[0]}`);
   });
 
@@ -840,7 +868,7 @@ describe('第 12 課：[追] 追擊成功', () => {
     const me = view(s).players[0];
     expect(names(me.pursuit)).toEqual(['地雷陷阱']);
     const [lo, hi] = [5, 6];
-    expect(progress(s).text).toContain(`目前範圍是${lo}~${hi}，而翻出來的連擊值是${getCard('地雷陷阱').combo}`);
+    expect(progress(s).text).toContain(`目前範圍是 ${lo}～${hi}，而翻出來的連擊值是 ${getCard('地雷陷阱').combo}`);
     expect(progress(s).text).toContain('追擊成功');
   });
 
@@ -896,33 +924,29 @@ describe('第 12 課：[追] 追擊成功', () => {
 
 describe('第 13 課：[經] 表側經驗', () => {
   const exp = (s: TutorialSession) => view(s).players[0].exp;
-  /** 走到布甲的確認提示：要求按「發動」 */
+  /** 走到火球的確認提示：要求按「發動」 */
   function toConfirm() {
     const s = start(13);
     clickToAction(s);
-    choose(s, '紅心5');
-    clickToAction(s);
+    choose(s, '火球');
     return s;
   }
 
-  it('第 13 課在「卡片標籤」段，是最後一課；開局經驗區前兩張是表側高價賣出與裏側低價買進，裝備增益區有布甲，不會覺醒', () => {
+  it('第 13 課在「卡片標籤」段，接進階的特技課；開局經驗區前兩張是表側的 Ex-流血與高價賣出，不會覺醒', () => {
     expect(getLesson(13).group).toBe('卡片標籤');
-    expect(lessonAfter(13)).toBeUndefined();
+    expect(lessonAfter(13)?.group).toBe('進階');
     const s = start(13);
     const e = exp(s);
-    expect(names(e.slice(0, 2))).toEqual(['高價賣出', '低價買進']);
-    expect(e[0].covered).toBe(false);
-    expect(e[1].covered).toBe(true);
-    expect(names(view(s).players[0].gear)).toEqual(['布甲']);
+    expect(names(e.slice(0, 2))).toEqual(['Ex-流血', '高價賣出']);
+    expect(e.every((c) => !c.covered)).toBe(true);
     expect(e.length).toBeLessThan(8);
-    expect(progress(s).text).toContain(`你的經驗區有 ${e.length} 張卡，其中 ${e.filter((c) => !c.covered).length} 張是表側`);
     expect(progress(s).highlight).toEqual([{ kind: 'exp-zone', owner: 'me' }]);
   });
 
   it('要求出招與要求確認發動時，選別的、不發動、略過都被拒絕，桌面不變', () => {
     const s = start(13);
     clickToAction(s);
-    expect(progress(s).awaiting).toEqual({ play: '紅心5' });
+    expect(progress(s).awaiting).toEqual({ play: '火球' });
     let before = s.getState();
     choose(s, '黑桃1');
     s.submit([]);
@@ -932,8 +956,7 @@ describe('第 13 課：[經] 表側經驗', () => {
 
     const c = toConfirm();
     expect(progress(c).awaiting).toEqual({ choose: 'yes' });
-    expect(view(c).prompt!.title).toBe('是否發動【布甲】？（蓋1）');
-    expect(view(c).prompt!.options.map((o) => o.key)).toEqual(['yes', 'no']);
+    expect(view(c).prompt!.title).toBe('是否發動【火球】？（蓋3）');
     before = c.getState();
     c.submit(['no']);
     c.submit([]);
@@ -944,16 +967,19 @@ describe('第 13 課：[經] 表側經驗', () => {
     expect(exp(c)[0].covered).toBe(false);
   });
 
-  it('發動布甲：停在費用支付那一格，最前面的高價賣出翻成裏側', () => {
+  it('Ex-流血表側時總防禦少 1；蓋 3 把它蓋成裏側後，總防禦回來', () => {
     const s = toConfirm();
+    const def = view(s).players[0].def;
+    expect(def).toBe(getCard('火球').def - 1);
+    expect(progress(s).text).toContain(`你的總防禦現在是 ${def}`);
     s.submit(['yes']);
-    expect(s.getState().batch.frames.at(-1)!.fx).toEqual({ type: 'cost', player: 0, cover: 1, rage: 0 });
-    expect(names(exp(s).slice(0, 2))).toEqual(['高價賣出', '低價買進']);
-    expect(exp(s)[0].covered).toBe(true);
-    expect(progress(s).text).toContain('最前面的 1 張表側經驗翻成了裏側，那就是高價賣出');
+    expect(s.getState().batch.frames.at(-1)!.fx).toEqual({ type: 'cost', player: 0, cover: 3, rage: 0 });
+    expect(exp(s).map((c) => c.covered)).toEqual([true, true, true, false]);
+    expect(view(s).players[0].def).toBe(def + 1);
+    expect(progress(s).text).toContain(`你的總防禦回到 ${def + 1}`);
   });
 
-  it('下一格：高價賣出的 [經] 發動，玩家手牌多 1 張、牌組少 1 張；低價買進仍是裏側，沒有發動', () => {
+  it('下一格：高價賣出被蓋的當下 [經] 發動，玩家手牌多 1 張、牌組少 1 張', () => {
     const s = toConfirm();
     const hand = view(s).players[0].hand.length;
     const deck = view(s).players[0].deckCount;
@@ -963,21 +989,19 @@ describe('第 13 課：[經] 表側經驗', () => {
     const v = view(s);
     expect(v.players[0].hand).toHaveLength(hand + 1);
     expect(v.players[0].deckCount).toBe(deck - 1);
-    expect(exp(s)[0].covered).toBe(true);
-    expect(exp(s)[1].covered).toBe(true);
     expect(v.log.some((l) => l.includes('高價賣出'))).toBe(true);
-    expect(v.log.some((l) => l.includes('低價買進'))).toBe(false);
     expect(progress(s).text).toContain(`你的手牌現在有 ${hand + 1} 張`);
     expect(progress(s).highlight).toEqual([{ kind: 'hand-count', owner: 'me' }, { kind: 'exp-zone', owner: 'me' }]);
   });
 
-  it('說明：[經] 是在經驗區表側時才有效、同樣是 [經] 表側會發動裏側不會、高價賣出之後不再有效', () => {
+  it('說明：[經] 在經驗區表側時才有效，分成一直有效與被蓋時發動兩種，蓋成裏側後都不再有效', () => {
     const all = driveToEnd(start(13)).join('\n');
     expect(all).toContain('卡面最前面的框都寫著 [經]');
     expect(all).toContain('在經驗區表側時才有效');
-    expect(all).toContain('低價買進一開始就是裏側，所以沒有反應');
-    expect(all).toContain('同樣是 [經]，表側的會發動，裏側的不會');
-    expect(all).toContain('高價賣出現在也變成裏側了，之後不再有效');
+    expect(all).toContain('表側時一直有效');
+    expect(all).toContain('被蓋成裏側的那一刻發動一次');
+    expect(all).toContain('Ex-流血變成裏側就失效');
+    expect(all).not.toContain('這就是蓋 X 的代價');
   });
 
   it('從頭走到尾：結束畫面，寫入第 13 課的完成紀錄，不送戰績', () => {

@@ -2,6 +2,7 @@ import { characterDefaults, generatedCards, generatedCharacters, readTableCards,
 import { isCardEnabled } from './enabledCards';
 import { isExCardId } from './exCards';
 import type { Keyword } from './keywords';
+import { TUTORIAL_CARDS } from './tutorialCards';
 import { TUTORIAL_CHARACTERS } from './tutorialCharacters';
 import type { CardData, CardKind, CharacterData } from './types';
 
@@ -441,7 +442,7 @@ export function applyDiff(
       lastReserved[prefix] = Math.max(lastReserved[prefix], number);
     }
   }
-  const existingIds = new Set([...readTableCards(baseline), ...(baseline.removedCards ?? [])].map(({ id }) => id));
+  const existingIds = new Set([...readTableCards(baseline), ...(baseline.removedCards ?? []), ...TUTORIAL_CARDS].map(({ id }) => id));
   const characterIds = new Set([...readTableCharacters(baseline), ...(baseline.removedCharacters ?? []), ...TUTORIAL_CHARACTERS].map(({ id }) => id));
   for (const addition of diff.additions) {
     const { uid } = addition;

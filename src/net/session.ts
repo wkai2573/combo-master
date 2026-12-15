@@ -531,7 +531,7 @@ export class TutorialSession extends Base {
       return;
     }
     if (step?.kind !== 'play' && step?.kind !== 'choose') {
-      this.set({ message: step ? '現在請先點擊畫面進入下一步' : '教學的這一段到這裡結束了' });
+      this.set({ message: step ? '現在請先按「繼續」進入下一步' : '教學的這一段到這裡結束了' });
       return;
     }
     const pending = this.match.pending;
