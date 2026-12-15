@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.103.1',
+    date: '2026-12-15',
+    items: [
+      { type: 'fix', text: '首頁的規則說明改成目前的破格容量規則（不再寫「只能重複一次」），並補上特技出招的說明，和新手教學一致。' },
+    ],
+  },
+  {
     version: '0.103.0',
     date: '2026-12-11',
     items: [
