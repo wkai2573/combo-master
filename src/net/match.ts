@@ -48,6 +48,11 @@ export class Match {
     return this.game.pending;
   }
 
+  /** 目前局面的複本（不錄影格），給單機電腦往後模擬用；用過作弊時是 null */
+  fork(): Game | null {
+    return this.game.fork();
+  }
+
   /** 取走自上次以來的變化；開局時用它拿第一批影格 */
   flush(): MatchUpdate {
     const raw = this.game.drainFrames();

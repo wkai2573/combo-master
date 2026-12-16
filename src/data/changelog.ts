@@ -21,6 +21,13 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.105.0',
+    date: '2026-12-17',
+    items: [
+      { type: 'change', text: '單機練習的老手變強了：在反擊步驟會先把每種出招、收招和特技的選擇往後模擬幾局再決定，所以每次出招會多想一下（約 0.1～0.2 秒）。新手和中手不變。' },
+    ],
+  },
+  {
     version: '0.104.1',
     date: '2026-12-15',
     items: [

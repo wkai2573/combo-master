@@ -63,8 +63,14 @@ export class Game {
     });
   };
 
-  constructor(private setup: GameSetup) {
-    this.rng = new Rng(setup.seed);
+  /** 已送出的回應，依序記錄；和開局設定一起就能重建同一局 */
+  readonly history: string[][] = [];
+  private setup: GameSetup;
+
+  constructor(setup: GameSetup) {
+    // 沒指定種子時在這裡決定並記下，之後才能用 fork 重建同一局
+    this.setup = { ...setup, seed: setup.seed ?? Date.now() >>> 0 };
+    this.rng = new Rng(this.setup.seed);
     this.state = {
       players: [emptyPlayer(0, setup.decks[0].charId), emptyPlayer(1, setup.decks[1].charId)],
       first: 0, openingFirst: 0, turn: 0, phase: '設置', flags: emptyFlags(), passed: [false, false],
@@ -156,7 +162,22 @@ export class Game {
     const valid = new Set(req.options.map((o) => o.key));
     if (keys.length < req.min || keys.length > req.max) throw new Error('選擇的數量不合法');
     if (new Set(keys).size !== keys.length || keys.some((k) => !valid.has(k))) throw new Error('選項不合法');
+    this.history.push([...keys]);
     this.advance(keys);
+  }
+
+  /**
+   * 用同樣的開局與回應重建一局目前的局面（不錄影格），給電腦往後模擬用。
+   * 用過作弊的對局無法重建，回傳 null。
+   */
+  fork(): Game | null {
+    if (this.state.cheated) return null;
+    const g = new Game({ ...this.setup, animate: false });
+    for (const keys of this.history) {
+      if (!g.pending) return null;
+      g.submit(g.pending.player, keys);
+    }
+    return g;
   }
 
   private advance(resp: string[] | undefined): void {

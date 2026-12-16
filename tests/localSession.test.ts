@@ -115,10 +115,8 @@ describe('單機練習', () => {
     expect(s.getState().batch.frames.some(({ fx }) => fx.type === 'pass' && fx.player === 1)).toBe(true);
   });
 
-  it.each([
-    ['中手', 'intermediate'], ['老手', 'veteran'],
-  ] as const)('%s 從單機對局的開局難度接到反擊，並完成評估選中的特技', (_name, difficulty) => {
-    const s = start(difficulty);
+  it('中手從單機對局的開局難度接到反擊，並完成評估選中的特技', () => {
+    const s = start('intermediate');
     playFirst(s);
     vi.advanceTimersByTime(900);
     playFirst(s);
@@ -133,6 +131,14 @@ describe('單機練習', () => {
       discard: [{ id: '毒藥' }],
       breakCapacity: { used: 1, limit: 1 },
     });
+  });
+
+  it('老手在反擊步驟往後模擬後才出招，選擇可能和原本的老手判斷不同', () => {
+    // 同一個開局，原本的老手判斷接順手牽羊；往後模擬幾局後改接毒藥
+    const s = start('veteran');
+    playFirst(s);
+    vi.advanceTimersByTime(900);
+    expect(s.getState().view?.players[1].moves.map((c) => c.id)).toEqual(['毒藥']);
   });
 
   it('連續作弊不會讓機器人一直等', () => {
