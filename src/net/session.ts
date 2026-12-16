@@ -2,6 +2,7 @@ import { getCard } from '../data/cards';
 import { validateDeck } from '../deck/validate';
 import { botChoice, DEFAULT_BOT_DIFFICULTY, type BotDifficulty } from '../engine/bot';
 import type { CheatSnapshot, CheatZone } from '../engine/cheat';
+import { veteranChoice } from '../engine/lookahead';
 import { Rng } from '../engine/rng';
 import { matchesFrame, resolveText, type TutorialChapter, type TutorialEnding, type TutorialProgress } from '../tutorial/script';
 import { LESSONS, lessonAfter, type TutorialLesson } from '../tutorial/lessons';
@@ -248,7 +249,10 @@ export class LocalSession extends Base {
       this.timer = setTimeout(() => {
         if (this.closed || m.pending?.player !== 1) return;
         const view = this.botView ?? m.snapshot()[1].view;
-        const r = m.submit(1, botChoice(m.pending, this.rng, view, this.difficulty));
+        const keys = this.difficulty === 'veteran'
+          ? veteranChoice(m.pending, this.rng, view, () => m.fork())
+          : botChoice(m.pending, this.rng, view, this.difficulty);
+        const r = m.submit(1, keys);
         if (r.error) throw new Error(`機器人的出招不合法：${r.error}`);
         this.sync(r.update);
       }, 900);
