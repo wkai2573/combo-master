@@ -152,12 +152,12 @@ describe('第 888 版卡表的對戰效果', () => {
       phase: '回合開始', singlePhase: true,
       p0: { exp: ['鋼筋鐵骨'], deck: ['毒素', '黑桃4', '黑桃5'] },
     });
-    drive(directHit(g, 0, 1));
+    drive(directHit(g, 0, 0, 1));
     expect(names(g, 0, 'rage')).toEqual(['毒素']);
     expect(names(g, 0, 'discard')).toEqual([]);
     expect(names(g, 1, 'exp')).not.toContain('Ex-中毒');
     drive(pay(g, 0, { cover: 1 }));
-    drive(directHit(g, 0, 1));
+    drive(directHit(g, 0, 0, 1));
     expect(names(g, 0, 'discard')).toEqual(['黑桃4']);
   });
 });

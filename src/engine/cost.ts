@@ -59,16 +59,15 @@ export function* optionalPay(g: GameCtx, p: PlayerId, card: CardInst, cost: Cost
 }
 
 export function cover(g: GameCtx, p: PlayerId, n: number): CardInst[] {
-  const done: CardInst[] = [];
-  for (const c of Z(g, p, 'exp')) {
-    if (done.length >= n) break;
-    if (!c.covered) {
-      c.covered = true;
-      done.push(c);
-    }
-  }
+  return coverExperience(g, p, faceUpExp(g, p).slice(0, n));
+}
+
+export function coverExperience(g: GameCtx, p: PlayerId, cards: readonly CardInst[]): CardInst[] {
+  const exp = Z(g, p, 'exp');
+  const done = cards.filter((card) => !card.covered && exp.includes(card));
+  for (const card of done) card.covered = true;
   if (done.length > 0) {
-    sortExperience(Z(g, p, 'exp'));
+    sortExperience(exp);
     g.touched++;
   }
   return done;

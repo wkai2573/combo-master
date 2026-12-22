@@ -123,7 +123,7 @@ export function removeFromGame(g: GameCtx, card: CardInst): void {
 }
 
 /** 將卡移到持有主的指定區域。pos='top' 為該區域的「最上方」，'bottom' 為「最下方」。 */
-export function move(g: GameCtx, card: CardInst, to: ZoneName, pos: 'top' | 'bottom' = 'bottom', covered = false): void {
+export function move(g: GameCtx, card: CardInst, to: ZoneName, pos: 'top' | 'bottom' = 'bottom', covered = false, owner = card.owner): void {
   if (isExCardId(card.id) && (card.zone === 'gear' ? to !== 'gear' : EX_FIELD_ZONES.has(card.zone) && !EX_FIELD_ZONES.has(to))) {
     return removeFromGame(g, card);
   }
@@ -132,6 +132,7 @@ export function move(g: GameCtx, card: CardInst, to: ZoneName, pos: 'top' | 'bot
   const from = Z(g, card.owner, card.zone);
   const i = from.indexOf(card);
   if (i >= 0) from.splice(i, 1);
+  card.owner = owner;
   card.zone = to;
   card.covered = covered || coverPursuit;
   const dest = Z(g, card.owner, to);

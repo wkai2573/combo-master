@@ -1,9 +1,10 @@
 import { faceUpExp, pay } from '../cost';
-import { defineSource, type Ctx } from '../effectKit';
-import { directHit, discardCards } from '../effects';
-import { activate, awakened, chooseCards, combatZone, data, isFirst, log, move, pname, recover, isMoveStackTop, takeDamage, Z, type GameCtx } from '../ops';
+import { defineSource, lasting, slot, type Ctx } from '../effectKit';
+import { directHit, discardCards, drawByEffect, gearToExperience } from '../effects';
+import { activate, awakened, chooseCards, combatZone, data, isFirst, log, move, placeExInBuff, pname, recover, isMoveStackTop, takeDamage, toExp, Z, type GameCtx } from '../ops';
 import { isClassCard, isVanilla } from '../../data/enabledCards';
-import { other, type PlayerId } from '../types';
+import { isExCardId } from '../../data/exCards';
+import { other, type CardInst, type PlayerId } from '../types';
 
 // 家族相片（劍士）：[蓋1_怒2] 回合開始時，回復 1，可選
 export const 家族相片 = defineSource({
@@ -78,7 +79,7 @@ export const 熔岩之擊 = defineSource({
   on: {
     onPlay: (c) => c.effect(
       { label: '【熔岩之擊】對方直擊 1（怒3）', cost: { rage: 3 } },
-      () => directHit(c.g, other(c.p), 1),
+      () => directHit(c.g, c.p, other(c.p), 1),
     ),
   },
 });
@@ -158,7 +159,7 @@ export const 威嚇戰吼 = defineSource({
         const foe = other(p);
         activate(g, p, c.self!);
         log(g, `【威嚇戰吼】${pname(g, foe)} 出招，${pname(g, p)} 的怒氣區多於對方手牌，對方直擊 1`);
-        yield* directHit(g, foe, 1);
+        yield* directHit(g, p, foe, 1);
       },
     ),
   },
@@ -297,4 +298,104 @@ const 餘燼之怒 = defineSource({
   ask: { flatAtk: 餘燼之怒加成, flatDef: 餘燼之怒加成 },
 });
 
-export const SWORDSMAN_SOURCES = [家族相片, 凡骨的意志, 復仇之嚎, 熔岩之擊, 戒備打擊, 盾擊, 嘲諷, 洩憤, 威嚇戰吼, 盛怒漩渦, 狂戰, 怒氣收集者, 妖刀, 鋼筋鐵骨, 劍舞, 餘燼, 餘燼之怒, 勇者, 後人];
+const 可放入經驗的武器 = (card: CardInst) => data(card).slot === '武器' && !isExCardId(card.id);
+const 斷刃一擊狀態 = slot('斷刃一擊', () => ({ atk: 0 }));
+const 斷刃一擊 = defineSource({
+  id: '斷刃一擊',
+  at: 'moves',
+  on: {
+    onOpen: (c) => {
+      const weapon = () => Z(c.g, c.p, 'gear').find(可放入經驗的武器);
+      return c.effect(
+        { label: '【斷刃一擊】將武器放入經驗區，+6+0', confirm: '【斷刃一擊】要將武器放入經驗區，使我方 +6+0 嗎？', when: () => !!weapon() },
+        function* () {
+          const card = weapon();
+          if (!card) return;
+          activate(c.g, c.p, c.self!);
+          log(c.g, `【斷刃一擊】將【${data(card).name}】從裝備區放入經驗區`);
+          yield* gearToExperience(c.g, card);
+          斷刃一擊狀態.of(c.g, c.p).atk += 6;
+          log(c.g, '【斷刃一擊】本回合 +6+0');
+        },
+      );
+    },
+  },
+  ask: { flatAtk: lasting((c) => 斷刃一擊狀態.read(c.g, c.p).atk) },
+});
+
+const 鍛冶師的信 = defineSource({
+  id: '鍛冶師的信',
+  at: 'moves',
+  on: {
+    onPlay: (c) => {
+      const weapons = () => [...Z(c.g, c.p, 'exp'), ...Z(c.g, c.p, 'discard')].filter(可放入經驗的武器);
+      return c.effect({ label: '【鍛冶師的信】將 1 張武器加入手牌（蓋2）', cost: { cover: 2 }, when: () => weapons().length > 0 }, function* () {
+        const [card] = yield* chooseCards(c.g, c.p, '【鍛冶師的信】選擇經驗區或棄牌區的 1 張武器', weapons(), 1, 1);
+        if (!card || !weapons().includes(card)) return;
+        move(c.g, card, 'hand');
+        log(c.g, '【鍛冶師的信】將 1 張武器加入手牌');
+      });
+    },
+  },
+});
+
+const 斷鋼劍 = defineSource({
+  id: '斷鋼劍',
+  at: 'gear',
+  ask: { flatAtk: () => 1, flatDef: () => 1 },
+  on: {
+    onGearToExp: (c) => c.effect({ label: '【斷鋼劍】抽 2', mandatory: true }, function* () {
+      activate(c.g, c.p, c.self!);
+      yield* drawByEffect(c.g, c.p, 2);
+    }),
+  },
+});
+
+const 灰燼護體 = defineSource({
+  id: '灰燼護體',
+  at: 'moves',
+  ask: { flatDef: (c) => 2 * 餘燼之怒加成(c) },
+});
+
+const 點火 = defineSource({
+  id: '點火',
+  at: 'moves',
+  on: {
+    onPlay: (c) => {
+      const embers = () => Z(c.g, c.p, 'hand').filter((card) => card.id === 餘燼.id);
+      return c.effect(
+        { label: '【點火】將手牌「餘燼」放入經驗區，抽 1', confirm: '【點火】要將 1 張手牌「餘燼」以表側放入經驗區嗎？', when: () => embers().length > 0 },
+        function* () {
+          const [card] = yield* chooseCards(c.g, c.p, '【點火】選擇 1 張手牌「餘燼」', embers(), 1, 1);
+          if (!card || !embers().includes(card)) return;
+          activate(c.g, c.p, c.self!);
+          toExp(c.g, card);
+          log(c.g, '【點火】將「餘燼」以表側放入經驗區');
+          yield* drawByEffect(c.g, c.p, 1);
+        },
+      );
+    },
+  },
+});
+
+const 耐力充能ExId = 'Ex-耐力充能';
+const 耐力充能 = defineSource({
+  id: '耐力充能',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【耐力充能】放入 1 張 [Ex-耐力充能]（蓋2）', cost: { cover: 2 } }, () => {
+      placeExInBuff(c.g, c.p, 耐力充能ExId);
+      log(c.g, '【耐力充能】將 [Ex-耐力充能] 放入增益區，持續時間重新計算');
+    }),
+  },
+  ask: { flatAtk: (c) => isMoveStackTop(c.g, c.self) && Z(c.g, c.p, 'buff').some((card) => card.id === 耐力充能ExId) ? 3 : 0 },
+});
+
+const Ex耐力充能 = defineSource({
+  id: 耐力充能ExId,
+  at: 'buff',
+  ask: { flatDef: (c) => Z(c.g, c.p, 'buff').find((card) => card.id === 耐力充能ExId) === c.self ? 2 : 0 },
+});
+
+export const SWORDSMAN_SOURCES = [家族相片, 凡骨的意志, 復仇之嚎, 熔岩之擊, 戒備打擊, 盾擊, 嘲諷, 洩憤, 威嚇戰吼, 盛怒漩渦, 狂戰, 怒氣收集者, 妖刀, 鋼筋鐵骨, 劍舞, 餘燼, 餘燼之怒, 勇者, 後人,
+  斷刃一擊, 鍛冶師的信, 斷鋼劍, 灰燼護體, 點火, 耐力充能, Ex耐力充能];

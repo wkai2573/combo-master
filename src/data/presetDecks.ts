@@ -1,13 +1,13 @@
 import { ALL_CARDS, ALL_CHARACTERS, getCharacter } from './cards';
 import { isExCardId } from './exCards';
-import { isCardEnabled, isVanilla } from './enabledCards';
+import { isVanilla, PRESET_EFFECT_CARDS } from './enabledCards';
 import type { CardData } from './types';
 
 /**
  * 預設牌組：效果卡盡量全放進去，連擊值盡量平均，剩下的格子由白板卡補滿。
  *
- * 1. 固定放入：該職業每張開放中的效果招式各 3 張（搭配例外見 COPY_OVERRIDES）、
- *    另外帶生命藥水，以及武器、防具、職業飾品各 1 張。沒開放的卡會被忽略，其餘格子仍由白板卡補滿。
+ * 1. 固定放入：預設牌組卡池中的職業效果招式各 3 張（搭配例外見 COPY_OVERRIDES）、
+ *    另外帶生命藥水，以及武器、防具、職業飾品各 1 張。其餘格子由白板卡補滿。
  * 2. 白板卡的張數：每次補在「目前招式張數最少」的連擊值，讓 1~9 盡量平均；效果卡集中的連擊值可以多幾張。
  * 3. 同一個連擊值挑哪幾種白板卡，由角色的傾向（偏攻、偏守、均衡）決定。
  * 想調整某角色的風格，改下面的 profiles；牌組驗證與組成由測試把關。
@@ -24,6 +24,7 @@ const profiles: Record<string, { style: string; score: (c: CardData) => number; 
 
 /** 職業效果招式預設的張數 */
 const EFFECT_COPIES = 3;
+const PRESET_POOL = new Set(PRESET_EFFECT_CARDS);
 /** 元素之章缺少搭配飾品，兩張新商人招式則留給自組，以免預設牌組集中在連擊值 1。 */
 const COPY_OVERRIDES: Record<string, Record<string, number>> = {
   勇者: { 盾擊: 0, 嘲諷: 0 },
@@ -58,7 +59,7 @@ export function presetDeck(charId: string): string[] {
   const fixed: string[] = [];
   const addCopies = (id: string, n: number) => {
     const c = ALL_CARDS.find((x) => x.id === id);
-    if (!c || !isCardEnabled(c)) return;
+    if (!c || !PRESET_POOL.has(c.id)) return;
     for (let i = 0; i < n; i++) fixed.push(id);
   };
   for (const c of ALL_CARDS) {
@@ -67,7 +68,7 @@ export function presetDeck(charId: string): string[] {
   }
   // 再補生命藥水，以及武器、防具、飾品
   addCopies(POTION, potionCopies(charId));
-  const weapon = charId === '法師' && ALL_CARDS.some((c) => c.id === MAGE_WEAPON && isCardEnabled(c)) ? MAGE_WEAPON : '木棍';
+  const weapon = charId === '法師' && ALL_CARDS.some((c) => c.id === MAGE_WEAPON && PRESET_POOL.has(c.id)) ? MAGE_WEAPON : '木棍';
   for (const id of [weapon, '布甲', TRINKETS[charId]]) addCopies(id, 1);
 
   // 招式的連擊值分布：裝備的連擊值是 0，不算

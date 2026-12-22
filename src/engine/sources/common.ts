@@ -18,7 +18,7 @@ export const Ex中毒 = defineSource({
       available: () => c.here(),
       *run() {
         log(c.g, `【中毒】${pname(c.g, c.p)} 的回合開始`);
-        yield* directHit(c.g, c.p, 1);
+        yield* directHit(c.g, c.p, c.p, 1);
       },
     }),
   },

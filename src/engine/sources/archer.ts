@@ -2,7 +2,7 @@ import { getCard } from '../../data/cards';
 import { parseCardText } from '../../data/cardText';
 import { canPay, chooseX, pay } from '../cost';
 import { defineSource, lasting, slot } from '../effectKit';
-import { discardCards, drawByEffect } from '../effects';
+import { discardCards, drawByEffect, moveRules } from '../effects';
 import { activate, awakened, chooseCards, combatZone, data, isMoveStackTop, log, move, placeExInBuff, pname, recover, topOfZone, Z, type GameCtx } from '../ops';
 import type { CardInst, PlayerId } from '../types';
 
@@ -258,5 +258,89 @@ const 追擊戰衣 = defineSource({
   },
 });
 
+const 戰利品 = defineSource({
+  id: '戰利品',
+  at: 'moves',
+  on: {
+    onPursuitSuccess: (c) => c.effect({ label: '【戰利品】抽 1', mandatory: true, when: () => isMoveStackTop(c.g, c.self) }, function* () {
+      activate(c.g, c.p, c.self!);
+      yield* drawByEffect(c.g, c.p, 1);
+    }),
+  },
+});
+
+const 閃身射擊 = defineSource({
+  id: '閃身射擊',
+  at: 'moves',
+  ask: { flatDef: (c) => isMoveStackTop(c.g, c.self) ? 2 * Z(c.g, c.p, 'pursuit').length : 0 },
+});
+
+const 充能箭袋狀態 = slot('充能箭袋', () => new Set<number>());
+const 充能箭袋 = defineSource({
+  id: '充能箭袋',
+  at: 'gear',
+  on: {
+    onPursuitSuccess: (c) => c.effect({ label: '【充能箭袋】放入 1 張 [Ex-迅捷充能]', mandatory: true, when: () => !充能箭袋狀態.read(c.g, c.p).has(c.self!.uid) }, () => {
+      充能箭袋狀態.of(c.g, c.p).add(c.self!.uid);
+      activate(c.g, c.p, c.self!);
+      placeExInBuff(c.g, c.p, swiftChargeExId);
+      log(c.g, '【充能箭袋】將 [Ex-迅捷充能] 放入增益區，持續時間重新計算');
+    }),
+  },
+});
+
+const 蓄勢 = defineSource({
+  id: '蓄勢',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【蓄勢】移除 [Ex-迅捷充能] 的持續時間指示物', mandatory: true, when: () => swiftCharges(c.g, c.p).some((card) => card.counters > 0) }, () => {
+      activate(c.g, c.p, c.self!);
+      for (const card of swiftCharges(c.g, c.p)) card.counters = 0;
+      log(c.g, '【蓄勢】移除我方所有 [Ex-迅捷充能] 上的持續時間指示物');
+    }),
+  },
+});
+
+const 連珠箭 = defineSource({
+  id: '連珠箭',
+  at: 'moves',
+  ask: {
+    pursuitBonus: (c) => {
+      if (!isMoveStackTop(c.g, c.self)) return 0;
+      const counts = new Map<number, number>();
+      for (const card of Z(c.g, c.p, 'moves')) {
+        const combo = data(card).combo;
+        const n = (counts.get(combo) ?? 0) + 1;
+        if (n >= 3) return 1;
+        counts.set(combo, n);
+      }
+      return 0;
+    },
+  },
+});
+
+const 獵鷹之眼 = defineSource({
+  id: '獵鷹之眼',
+  at: 'moves',
+  on: {
+    onAimBottom: (c) => c.effect({ label: '【獵鷹之眼】抽 1', mandatory: true, when: () => isMoveStackTop(c.g, c.self) }, function* () {
+      activate(c.g, c.p, c.self!);
+      yield* drawByEffect(c.g, c.p, 1);
+    }),
+  },
+});
+
+const 預知射擊 = defineSource({
+  id: '預知射擊',
+  at: 'moves',
+  on: {
+    onAimTop: (c) => c.effect({ label: '【預知射擊】這張牌的追擊判定必定成功（蓋1）', cost: { cover: 1 }, when: () =>
+      isMoveStackTop(c.g, c.self) && data(c.card).kind === 'move' && !moveRules(c.card.id).pursuitFails }, () => {
+      c.guarantee();
+      log(c.g, '【預知射擊】瞄準放到牌組頂的牌略過追擊的連擊值範圍');
+    }),
+  },
+});
+
 export const ARCHER_SOURCES = [遊俠, 瞄準器, 二連矢, 狙擊蓄力, 狙擊印記, 魅影射擊, 地雷陷阱, 生命偷取, 追跡箭矢, 箭雨, 天譴之箭, 穿雲箭, 迅捷充能, Ex迅捷充能,
-  回收箭矢, 弩砲, 追擊戰衣];
+  回收箭矢, 弩砲, 追擊戰衣, 戰利品, 閃身射擊, 充能箭袋, 蓄勢, 連珠箭, 獵鷹之眼, 預知射擊];

@@ -1,8 +1,8 @@
 import { isExCardId } from '../../data/exCards';
-import { canPay, chooseX, faceUpExp, pay } from '../cost';
-import { directHit, discardCards, drawByEffect, hasExpEffect } from '../effects';
+import { canPay, chooseX, coverExperience, faceUpExp, pay } from '../cost';
+import { directHit, discardCards, drawByEffect, fire, hasExpEffect, openExperience } from '../effects';
 import { defineSource, lasting, slot, type EffectSource } from '../effectKit';
-import { activate, awakened, chooseCards, confirm, data, expPosition, log, move, newCard, pname, recover, settle, sortExperience, toExp, Z, type GameCtx, type Gen } from '../ops';
+import { activate, ask, awakened, chooseCards, confirm, data, expPosition, log, move, newCard, pname, recover, settle, toExp, Z, type GameCtx, type Gen } from '../ops';
 import { other, type CardInst, type PlayerId } from '../types';
 
 /** 選擇沒有固定位置、且還沒排在有市無價之後第一位的表側經驗 */
@@ -136,15 +136,7 @@ export const 公開資訊 = coverReaction(
     const opened = pool.length <= 3
       ? pool
       : yield* chooseCards(g, p, '【公開資訊】選擇 3 張裏側經驗翻開', pool, 3, 3);
-    for (const card of opened) {
-      // 提示等待期間經驗區可能被作弊改動：選到的卡已經不是裏側經驗就略過
-      if (card.covered && Z(g, p, 'exp').includes(card)) card.covered = false;
-    }
-    if (opened.length > 0) {
-      sortExperience(Z(g, p, 'exp'));
-      g.touched++;
-    }
-    log(g, `【公開資訊】${pname(g, p)} 翻開 ${opened.length} 張裏側經驗`);
+    yield* openExperience(g, p, opened, '公開資訊');
     if (Z(g, p, 'exp').includes(self)) yield* discardCards(g, [self]);
     log(g, `【公開資訊】${pname(g, p)} 捨棄此卡`);
   },
@@ -209,7 +201,7 @@ export const Ex貸款 = coverReaction(
   'Ex-貸款',
   '我方直擊 1，對方回復 1',
   function* (g, p) {
-    yield* directHit(g, p, 1);
+    yield* directHit(g, p, p, 1);
     recover(g, other(p), 1);
   },
   {},
@@ -272,13 +264,9 @@ export const 煉金印記 = defineSource({
         mandatory: true,
         when: () => 煉金印記狀態.read(c.g, c.p).armed && Z(c.g, c.p, 'exp').some((card) => card.covered),
       },
-      () => {
+      function* () {
         const card = Z(c.g, c.p, 'exp').find((entry) => entry.covered);
-        if (!card) return;
-        card.covered = false;
-        sortExperience(Z(c.g, c.p, 'exp'));
-        c.g.touched++;
-        log(c.g, `【煉金印記】${pname(c.g, c.p)} 翻開 1 張裏側經驗`);
+        if (card) yield* openExperience(c.g, c.p, [card], '煉金印記');
       },
     )),
   },
@@ -322,4 +310,108 @@ const 有市無價 = defineSource({
   },
 });
 
-export const MERCHANT_SOURCES = [招財貓, 商人, 交涉, 即時停損, 強力過件, 公開資訊, 低價買進, 高價賣出, 財富管理, Ex貸款, 捕熊陷阱, 作假帳, 煉金印記, 零利率, 有價無市, 有市無價];
+const 裏側經驗 = (g: GameCtx, p: PlayerId) => Z(g, p, 'exp').filter((card) => card.covered);
+const 盤點 = defineSource({
+  id: '盤點',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【盤點】打開 1 張裏側經驗（蓋1）', cost: { cover: 1 } }, function* () {
+      const [card] = yield* chooseCards(c.g, c.p, '【盤點】選擇 1 張裏側經驗打開', 裏側經驗(c.g, c.p), 1, 1);
+      if (card) yield* openExperience(c.g, c.p, [card], '盤點');
+    }),
+  },
+});
+
+const 回籠資金 = defineSource({
+  id: '回籠資金',
+  at: 'exp',
+  on: {
+    onExpOpened: (c) => c.effect({ label: '【回籠資金】抽 1', mandatory: true }, function* () {
+      activate(c.g, c.p, c.self!);
+      yield* drawByEffect(c.g, c.p, 1);
+    }),
+  },
+});
+
+const 週年慶狀態 = slot('週年慶', () => ({ bonus: 0 }));
+const 週年慶加成 = lasting(({ g, p }: { g: GameCtx; p: PlayerId }) => 週年慶狀態.read(g, p).bonus);
+const 週年慶 = defineSource({
+  id: '週年慶',
+  at: 'exp',
+  on: {
+    onExpOpened: (c) => c.effect({ label: '【週年慶】回復 1，本回合 +1+1', mandatory: true }, () => {
+      activate(c.g, c.p, c.self!);
+      recover(c.g, c.p, 1);
+      週年慶狀態.of(c.g, c.p).bonus++;
+      log(c.g, '【週年慶】本回合 +1+1');
+    }),
+  },
+  ask: { flatAtk: 週年慶加成, flatDef: 週年慶加成 },
+});
+
+const 貸款 = (g: GameCtx, p: PlayerId) => Z(g, p, 'exp').filter((card) => card.id === Ex貸款.id);
+const 催收 = defineSource({
+  id: '催收',
+  at: 'moves',
+  on: {
+    onPlay: (c) => {
+      const foe = other(c.p);
+      const targets = () => 貸款(c.g, foe).filter((card) => !card.covered);
+      return c.effect({ label: '【催收】將對方最多 2 張表側 [Ex-貸款] 蓋為裏側（蓋2）', cost: { cover: 2 }, when: () => targets().length > 0 }, function* () {
+        const cards = yield* chooseCards(c.g, c.p, '【催收】選擇 1 或 2 張對方表側的 [Ex-貸款]', targets(), 1, 2);
+        const covered = coverExperience(c.g, foe, cards);
+        log(c.g, `【催收】將對方 ${covered.length} 張 [Ex-貸款] 蓋為裏側`);
+        yield* fire(c.g, foe, 'onCovered', { cards: covered });
+      });
+    },
+  },
+});
+
+const 債權轉讓 = defineSource({
+  id: '債權轉讓',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect(
+      { label: '【債權轉讓】轉讓 1 張 [Ex-貸款]', confirm: '【債權轉讓】要把 1 張 [Ex-貸款] 移到對方經驗區嗎？', when: () => 貸款(c.g, c.p).length > 0 },
+      function* () {
+        const [card] = yield* chooseCards(c.g, c.p, '【債權轉讓】選擇我方經驗區的 1 張 [Ex-貸款]', 貸款(c.g, c.p), 1, 1);
+        if (!card || !貸款(c.g, c.p).includes(card)) return;
+        activate(c.g, c.p, c.self!);
+        move(c.g, card, 'exp', 'bottom', card.covered, other(c.p));
+        log(c.g, '【債權轉讓】將 1 張 [Ex-貸款] 移到對方經驗區');
+      },
+    ),
+  },
+});
+
+const 壓箱寶加成 = ({ g, p, self }: { g: GameCtx; p: PlayerId; self: CardInst | null }) => Z(g, p, 'exp').at(-1) === self ? 1 : 0;
+const 壓箱寶 = defineSource({ id: '壓箱寶', at: 'exp', ask: { flatAtk: 壓箱寶加成, flatDef: 壓箱寶加成 } });
+
+const 調貨 = defineSource({
+  id: '調貨',
+  at: 'moves',
+  on: {
+    onPlay: (c) => {
+      const movable = () => Z(c.g, c.p, 'exp').filter((card) => !expPosition(card));
+      const targets = () => movable().length > 1 ? movable().filter((card) => !card.covered) : [];
+      return c.effect(
+        { label: '【調貨】調整 1 張表側經驗的位置', confirm: '【調貨】要將 1 張表側經驗放到最前方或最後方嗎？', when: () => targets().length > 0 },
+        function* () {
+          const [card] = yield* chooseCards(c.g, c.p, '【調貨】選擇 1 張表側經驗', targets(), 1, 1);
+          if (!card || !targets().includes(card)) return;
+          const exp = movable();
+          const options = [{ key: 'top', label: '最前方' }, { key: 'bottom', label: '最後方' }]
+            .filter(({ key }) => card !== (key === 'top' ? exp[0] : exp.at(-1)));
+          const [place] = yield* ask(c.g, { player: c.p, title: '【調貨】選擇放置位置', min: 1, max: 1, options });
+          if (!targets().includes(card)) return;
+          activate(c.g, c.p, c.self!);
+          move(c.g, card, 'exp', place === 'top' ? 'top' : 'bottom');
+          log(c.g, `【調貨】將【${data(card).name}】放到經驗區${place === 'top' ? '最前方' : '最後方'}`);
+        },
+      );
+    },
+  },
+});
+
+export const MERCHANT_SOURCES = [招財貓, 商人, 交涉, 即時停損, 強力過件, 公開資訊, 低價買進, 高價賣出, 財富管理, Ex貸款, 捕熊陷阱, 作假帳, 煉金印記, 零利率, 有價無市, 有市無價,
+  盤點, 回籠資金, 週年慶, 催收, 債權轉讓, 壓箱寶, 調貨];

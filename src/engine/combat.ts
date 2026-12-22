@@ -93,10 +93,10 @@ export function* playMove(g: GameCtx, p: PlayerId, card: CardInst, opening: bool
 // ───────────────────────── 追擊判定 ─────────────────────────
 
 /** 這張卡被翻出做追擊判定時會不會成功：必須是招式；追擊判定失敗的卡一律失敗，必定成功的卡一律成功，其餘看連擊值在不在範圍內 */
-export function pursuitWouldSucceed(g: GameCtx, p: PlayerId, card: CardInst): boolean {
+export function pursuitWouldSucceed(g: GameCtx, p: PlayerId, card: CardInst, guaranteed = false): boolean {
   if (data(card).kind !== 'move') return false;
   const rules = moveRules(card.id);
-  return !rules.pursuitFails && (rules.pursuitSucceeds || !inRange(g, p, card));
+  return !rules.pursuitFails && (guaranteed || rules.pursuitSucceeds || !inRange(g, p, card));
 }
 
 export function* becomePursuitCard(g: GameCtx, p: PlayerId, card: CardInst): Gen {
@@ -107,10 +107,14 @@ export function* becomePursuitCard(g: GameCtx, p: PlayerId, card: CardInst): Gen
     { type: 'flipResult', player: p, cardId: card.id, ok: true });
   // 追擊成功時：角色與常駐效果，和該卡自己的 [追] 效果進同一個窗口
   yield* fire(g, p, ['onPursuitSuccess', 'onPursuitCard'], { card });
+  const rules = moveRules(card.id);
+  if ((rules.pursuitAtk || rules.pursuitDef) && data(card).traits.includes('陷阱') && !query(g, p, 'combatEffectsVoid')) {
+    yield* fire(g, p, 'afterTrapEffect');
+  }
 }
 
 /** 對 card 做追擊判定。回傳是否成功。 */
-export function* judge(g: GameCtx, p: PlayerId, card: CardInst): Gen<boolean> {
+export function* judge(g: GameCtx, p: PlayerId, card: CardInst, guaranteed = false): Gen<boolean> {
   const cd = data(card);
   const isMove = cd.kind === 'move';
   const desc = isMove ? `（連擊值 ${cd.combo}）` : '（非招式卡）';
@@ -119,7 +123,7 @@ export function* judge(g: GameCtx, p: PlayerId, card: CardInst): Gen<boolean> {
   mark(g, `${pname(g, p)} 追擊判定：翻開【${cd.name}】${desc}`,
     { type: 'flip', player: p, cardId: card.id });
 
-  const success = pursuitWouldSucceed(g, p, card);
+  const success = pursuitWouldSucceed(g, p, card, guaranteed);
   if (success) {
     yield* becomePursuitCard(g, p, card);
     return true;
@@ -146,8 +150,9 @@ function* pursuitStep(g: GameCtx, p: PlayerId): Gen {
   // 瞄準的已使用次數是這個步驟自己的記帳，不屬於任何一張卡
   const aimUsed = { n: 0 };
   for (let i = 0; i < pursuitCount(g, p) && deck.length > 0; i++) {
-    yield* aim(g, p, aimUsed);
-    yield* afterJudge(g, p, deck[0]);
+    const guaranteed = yield* aim(g, p, aimUsed);
+    const top = deck[0];
+    if (top) yield* afterJudge(g, p, top, top === guaranteed);
   }
 }
 
@@ -161,9 +166,9 @@ export function aimLimit(g: GameCtx, p: PlayerId): number {
  * LV1：看牌組頂 1 張，選擇放到牌組頂（就用這張）或牌組底（改看下一張）。
  * LV2（狙擊印記使本回合升級）：抽 1，然後選擇手中 1 張卡放到牌組頂或底。
  */
-function* aim(g: GameCtx, p: PlayerId, used: { n: number }): Gen {
+function* aim(g: GameCtx, p: PlayerId, used: { n: number }): Gen<CardInst | undefined> {
   const limit = aimLimit(g, p);
-  if (limit === 0) return;
+  let guaranteed: CardInst | undefined;
   const deck = Z(g, p, 'deck');
   while (used.n < limit && deck.length >= 1) {
     const left = limit - used.n;
@@ -175,11 +180,11 @@ function* aim(g: GameCtx, p: PlayerId, used: { n: number }): Gen {
         min: 1, max: 1,
         options: [{ key: 'use', label: '使用' }, { key: 'skip', label: '不使用' }],
       });
-      if (use !== 'use') return;
+      if (use !== 'use') break;
       used.n++;
       yield* drawByEffect(g, p, 1);
       const [put] = yield* chooseCards(g, p, '【瞄準】選擇手中 1 張卡放到牌組頂或底', Z(g, p, 'hand'), 1, 1);
-      if (!put) return;
+      if (!put) break;
       const [where] = yield* ask(g, {
         player: p, title: `【瞄準】【${data(put).name}】要放到哪裡？`, min: 1, max: 1,
         options: [{ key: 'top', label: '牌組頂（這次就翻它）' }, { key: 'bottom', label: '牌組底' }],
@@ -187,11 +192,13 @@ function* aim(g: GameCtx, p: PlayerId, used: { n: number }): Gen {
       move(g, put, 'deck', where === 'top' ? 'top' : 'bottom');
       log(g, `【瞄準】${pname(g, p)} 抽 1，並將 1 張手牌放到牌組${where === 'top' ? '頂' : '底'}`);
       mark(g, g.state.log[g.state.log.length - 1], { type: 'info' });
+      if (where === 'top') yield* fire(g, p, 'onAimTop', { card: put, guarantee: () => { guaranteed = put; } });
+      else yield* fire(g, p, 'onAimBottom', { card: put });
       continue;
     }
-    if (deck.length < 2) return;
+    if (deck.length < 2) break;
     const top = deck[0];
-    const hit = pursuitWouldSucceed(g, p, top);
+    const hit = pursuitWouldSucceed(g, p, top, top === guaranteed);
     const keys = yield* ask(g, {
       player: p,
       title: `【瞄準】牌組頂是【${data(top).name}】（連擊值 ${data(top).combo}），以目前範圍會判定${hit ? '成功' : '失敗'}。（剩 ${left} 次）`,
@@ -201,17 +208,22 @@ function* aim(g: GameCtx, p: PlayerId, used: { n: number }): Gen {
         { key: 'swap', label: '放到牌組底，改看下一張' },
       ],
     });
-    if (keys[0] === 'keep') return;
+    if (keys[0] === 'keep') break;
     used.n++;
     move(g, top, 'deck', 'bottom');
     log(g, `【瞄準】${pname(g, p)} 將牌組頂的牌放到牌組底`);
     mark(g, `【瞄準】${pname(g, p)} 將牌組頂的牌放到牌組底，改判定下一張`, { type: 'aimSwap', player: p });
+    yield* fire(g, p, 'onAimBottom', { card: top });
   }
+  return guaranteed;
 }
 
-function* afterJudge(g: GameCtx, p: PlayerId, card: CardInst): Gen<boolean> {
-  const ok = yield* judge(g, p, card);
-  if (!ok) yield* fire(g, p, 'afterPursuitFail', { flipExtra: () => judge(g, p, Z(g, p, 'deck')[0]) });
+function* afterJudge(g: GameCtx, p: PlayerId, card: CardInst, guaranteed = false): Gen<boolean> {
+  const ok = yield* judge(g, p, card, guaranteed);
+  if (!ok) yield* fire(g, p, 'afterPursuitFail', { flipExtra: function* () {
+    const top = Z(g, p, 'deck')[0];
+    return top ? yield* judge(g, p, top) : false;
+  } });
   return ok;
 }
 

@@ -308,6 +308,99 @@
     "A106": {
       "template": "move"
     },
+    "A107": {
+      "template": "move"
+    },
+    "A108": {
+      "template": "move"
+    },
+    "A109": {
+      "template": "move"
+    },
+    "A110": {
+      "template": "move"
+    },
+    "A111": {
+      "template": "move"
+    },
+    "A112": {
+      "template": "move"
+    },
+    "A113": {
+      "template": "move"
+    },
+    "A114": {
+      "template": "move"
+    },
+    "A115": {
+      "template": "move"
+    },
+    "A116": {
+      "template": "move"
+    },
+    "A117": {
+      "template": "move"
+    },
+    "A118": {
+      "template": "move"
+    },
+    "A119": {
+      "template": "move"
+    },
+    "A120": {
+      "template": "move"
+    },
+    "A121": {
+      "template": "move"
+    },
+    "A122": {
+      "template": "move"
+    },
+    "A123": {
+      "template": "move"
+    },
+    "A124": {
+      "template": "move"
+    },
+    "A125": {
+      "template": "move"
+    },
+    "A126": {
+      "template": "move"
+    },
+    "A127": {
+      "template": "move"
+    },
+    "A128": {
+      "template": "move"
+    },
+    "A129": {
+      "template": "move"
+    },
+    "A130": {
+      "template": "move"
+    },
+    "A131": {
+      "template": "move"
+    },
+    "A132": {
+      "template": "move"
+    },
+    "A133": {
+      "template": "move"
+    },
+    "A134": {
+      "template": "move"
+    },
+    "A135": {
+      "template": "move"
+    },
+    "A136": {
+      "template": "move"
+    },
+    "A137": {
+      "template": "move"
+    },
     "E1": {
       "template": "equipment"
     },
@@ -357,6 +450,15 @@
       "template": "equipment"
     },
     "E17": {
+      "template": "equipment"
+    },
+    "E18": {
+      "template": "equipment"
+    },
+    "E19": {
+      "template": "equipment"
+    },
+    "E20": {
       "template": "equipment"
     },
     "X1": {

@@ -1,8 +1,8 @@
 import { parseCardText } from '../../data/cardText';
 import { canPay, chooseX, pay } from '../cost';
-import { defineSource, lasting, slot } from '../effectKit';
-import { discardCards, drawByEffect, fire } from '../effects';
-import { activate, awakened, chooseCards, combatZone, data, isFirst, log, move, newCard, pname, isMoveStackTop, recover, removeFromGame, topOfZone, Z, type GameCtx } from '../ops';
+import { defineSource, lasting, slot, type Ctx } from '../effectKit';
+import { directHit, discardCards, drawByEffect, fire } from '../effects';
+import { activate, awakened, chooseCards, combatZone, data, isFirst, log, move, newCard, pname, isMoveStackTop, recover, removeFromGame, toExp, topOfZone, Z, type GameCtx } from '../ops';
 import { other, type CardInst, type PlayerId } from '../types';
 
 // ───────────────────────── 卡片 ─────────────────────────
@@ -359,5 +359,70 @@ export const 狩獵印記 = defineSource({
   },
 });
 
+const 對方流血 = (g: GameCtx, p: PlayerId) => Z(g, other(p), 'exp').filter((card) => card.id === 'Ex-流血');
+const 招式特技張數 = (g: GameCtx, p: PlayerId) => Z(g, p, 'moves').length + Z(g, p, 'stunt').length;
+
+const 撕裂傷口 = defineSource({
+  id: '撕裂傷口',
+  at: 'moves',
+  ask: { flatAtk: (c) => isMoveStackTop(c.g, c.self) ? 2 * 對方流血(c.g, c.p).filter((card) => !card.covered).length : 0 },
+});
+
+const 放血 = defineSource({
+  id: '放血',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【放血】依表側 [Ex-流血] 直擊，並移除對方所有 [Ex-流血]（蓋1）', cost: { cover: 1 }, when: () => 對方流血(c.g, c.p).length > 0 }, function* () {
+      const { g, p } = c;
+      yield* directHit(g, p, other(p), 對方流血(g, p).filter((card) => !card.covered).length);
+      const bleeding = 對方流血(g, p);
+      for (const card of bleeding) removeFromGame(g, card);
+      log(g, `【放血】將對方經驗區的 ${bleeding.length} 張 [Ex-流血] 移除遊戲`);
+    }),
+  },
+});
+
+const 亂舞加成 = (c: Ctx) =>
+  isMoveStackTop(c.g, c.self) && 招式特技張數(c.g, c.p) >= 4 ? 3 : 0;
+const 亂舞 = defineSource({ id: '亂舞', at: 'moves', ask: { flatAtk: 亂舞加成, flatDef: 亂舞加成 } });
+
+const 連環手 = defineSource({
+  id: '連環手',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【連環手】抽 2', mandatory: true, when: () => 招式特技張數(c.g, c.p) >= 3 }, function* () {
+      activate(c.g, c.p, c.self!);
+      yield* drawByEffect(c.g, c.p, 2);
+    }),
+  },
+});
+
+const 噴火陷阱 = defineSource({
+  id: '噴火陷阱',
+  at: 'moves',
+  on: {
+    onFoePlay: (c) => c.effect({ label: '【噴火陷阱】對方直擊 1，此卡放入經驗區', mandatory: true, when: () => isMoveStackTop(c.g, c.self) }, function* () {
+      const trap = c.self!;
+      activate(c.g, c.p, trap);
+      yield* directHit(c.g, c.p, other(c.p), 1);
+      toExp(c.g, trap);
+      log(c.g, '【噴火陷阱】將此卡放入經驗區');
+    }),
+  },
+});
+
+const 蹤眼狀態 = slot('蹤眼', () => new Set<number>());
+const 蹤眼 = defineSource({
+  id: '蹤眼',
+  at: 'gear',
+  on: {
+    afterTrapEffect: (c) => c.effect({ label: '【蹤眼】抽 1', mandatory: true, when: () => !蹤眼狀態.read(c.g, c.p).has(c.self!.uid) }, function* () {
+      蹤眼狀態.of(c.g, c.p).add(c.self!.uid);
+      activate(c.g, c.p, c.self!);
+      yield* drawByEffect(c.g, c.p, 1);
+    }),
+  },
+});
+
 export const THIEF_SOURCES = [伏擊, 順手牽羊, 卸除鎧甲, 塗毒, 毒藥, 煙霧陷阱, 冰凍陷阱, 幸運兔腳, 二刀連擊, 刺客, 先人, 狩獵印記,
-  毒素, 快速組裝, 潛入暗影, Ex先手優勢, 森林之后, 黃金守則];
+  毒素, 快速組裝, 潛入暗影, Ex先手優勢, 森林之后, 黃金守則, 撕裂傷口, 放血, 亂舞, 連環手, 噴火陷阱, 蹤眼];

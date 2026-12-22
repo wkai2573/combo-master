@@ -1118,7 +1118,7 @@
       "def": 0,
       "combo": 0,
       "expReq": 8,
-      "text": "當我方追擊卡疊的卡放入經驗區時，改為裏側。\n我方 +0+X。X＝我方戰鬥區持有 [追] 效果的卡片張數。",
+      "text": "當我方追擊卡疊的卡放入經驗區時，改為裏側。\n+0+X。X＝我方戰鬥區持有 [追] 效果的卡片張數。",
       "slot": "防具"
     },
     {
@@ -1309,6 +1309,525 @@
       "combo": 5,
       "expReq": 0,
       "text": "[頂]：+X+X。X＝我方特技區名稱為「餘燼」的卡的張數。"
+    },
+    {
+      "id": "斷刃一擊",
+      "name": "斷刃一擊",
+      "kind": "move",
+      "cls": "劍士",
+      "traits": [
+        "攻擊"
+      ],
+      "atk": 2,
+      "def": 2,
+      "combo": 9,
+      "expReq": 0,
+      "text": "[先]：可以將我方裝備區的武器放入經驗區，若如此做，+6+0。",
+      "textPending": true
+    },
+    {
+      "id": "鍛冶師的信",
+      "name": "鍛冶師的信",
+      "kind": "move",
+      "cls": "劍士",
+      "traits": [
+        "變化"
+      ],
+      "atk": 2,
+      "def": 4,
+      "combo": 6,
+      "expReq": 0,
+      "text": "[發_蓋2]：選擇我方經驗區或棄牌區 1 張武器加入手牌。",
+      "textPending": true
+    },
+    {
+      "id": "斷鋼劍",
+      "name": "斷鋼劍",
+      "kind": "equip",
+      "cls": "劍士",
+      "traits": [],
+      "atk": 0,
+      "def": 0,
+      "combo": 0,
+      "expReq": 5,
+      "text": "+1+1。\n當此卡從裝備區進入經驗區時，抽2。",
+      "slot": "武器",
+      "textPending": true
+    },
+    {
+      "id": "灰燼護體",
+      "name": "灰燼護體",
+      "kind": "move",
+      "cls": "劍士",
+      "traits": [
+        "變化",
+        "火"
+      ],
+      "atk": 1,
+      "def": 6,
+      "combo": 4,
+      "expReq": 0,
+      "text": "[頂]：+0+2X。X＝我方特技區名稱為「餘燼」的卡的張數。",
+      "textPending": true
+    },
+    {
+      "id": "點火",
+      "name": "點火",
+      "kind": "move",
+      "cls": "劍士",
+      "traits": [
+        "變化",
+        "火"
+      ],
+      "atk": 3,
+      "def": 2,
+      "combo": 2,
+      "expReq": 0,
+      "text": "[發]：可以將 1 張手牌「餘燼」以表側放入經驗區，若如此做，抽1。",
+      "textPending": true
+    },
+    {
+      "id": "耐力充能",
+      "name": "耐力充能",
+      "kind": "move",
+      "cls": "劍士",
+      "traits": [
+        "攻擊",
+        "充能"
+      ],
+      "atk": 1,
+      "def": 4,
+      "combo": 3,
+      "expReq": 0,
+      "text": "[發_蓋2]：將 1 張 [Ex-耐力充能] 放入我方增益區。\n[頂]：若我方增益區有 [Ex-耐力充能]，+3+0。",
+      "textPending": true
+    },
+    {
+      "id": "撕裂傷口",
+      "name": "撕裂傷口",
+      "kind": "move",
+      "cls": "盜賊",
+      "traits": [
+        "攻擊"
+      ],
+      "atk": 3,
+      "def": 2,
+      "combo": 3,
+      "expReq": 0,
+      "text": "[頂]：+2X+0。X＝對方經驗區表側的 [Ex-流血] 張數。",
+      "textPending": true
+    },
+    {
+      "id": "放血",
+      "name": "放血",
+      "kind": "move",
+      "cls": "盜賊",
+      "traits": [
+        "變化"
+      ],
+      "atk": 2,
+      "def": 3,
+      "combo": 7,
+      "expReq": 0,
+      "text": "[發_蓋1]：對方直擊X，然後將對方經驗區的 [Ex-流血] 全部移除遊戲。X＝對方經驗區表側的 [Ex-流血] 張數。",
+      "textPending": true
+    },
+    {
+      "id": "亂舞",
+      "name": "亂舞",
+      "kind": "move",
+      "cls": "盜賊",
+      "traits": [
+        "攻擊"
+      ],
+      "atk": 3,
+      "def": 3,
+      "combo": 5,
+      "expReq": 0,
+      "text": "[頂]：若我方招式卡疊與特技卡疊合計有 4 張以上招式，+3+3。",
+      "textPending": true
+    },
+    {
+      "id": "連環手",
+      "name": "連環手",
+      "kind": "move",
+      "cls": "盜賊",
+      "traits": [
+        "變化"
+      ],
+      "atk": 2,
+      "def": 4,
+      "combo": 4,
+      "expReq": 0,
+      "text": "[發]：若我方招式卡疊與特技卡疊合計有 3 張以上招式，抽2。",
+      "textPending": true
+    },
+    {
+      "id": "噴火陷阱",
+      "name": "噴火陷阱",
+      "kind": "move",
+      "cls": "盜賊",
+      "traits": [
+        "陷阱",
+        "火"
+      ],
+      "atk": 2,
+      "def": 2,
+      "combo": 4,
+      "expReq": 0,
+      "text": "[頂]：當對方出招時，對方直擊1，然後將此卡放入我方經驗區。",
+      "textPending": true
+    },
+    {
+      "id": "蹤眼",
+      "name": "蹤眼",
+      "kind": "equip",
+      "cls": "盜賊",
+      "traits": [],
+      "atk": 0,
+      "def": 0,
+      "combo": 0,
+      "expReq": 4,
+      "text": "(回合1次)當我方「陷阱」卡的效果處理後，抽1。",
+      "slot": "飾品",
+      "textPending": true
+    },
+    {
+      "id": "盤點",
+      "name": "盤點",
+      "kind": "move",
+      "cls": "商人",
+      "traits": [
+        "變化"
+      ],
+      "atk": 1,
+      "def": 2,
+      "combo": 2,
+      "expReq": 0,
+      "text": "[發_蓋1]：打開我方 1 張裏側經驗。",
+      "textPending": true
+    },
+    {
+      "id": "回籠資金",
+      "name": "回籠資金",
+      "kind": "move",
+      "cls": "商人",
+      "traits": [
+        "市場"
+      ],
+      "atk": 3,
+      "def": 3,
+      "combo": 4,
+      "expReq": 0,
+      "text": "[經]：當此卡被打開為表側時，抽1。",
+      "textPending": true
+    },
+    {
+      "id": "週年慶",
+      "name": "週年慶",
+      "kind": "move",
+      "cls": "商人",
+      "traits": [
+        "市場"
+      ],
+      "atk": 2,
+      "def": 4,
+      "combo": 6,
+      "expReq": 0,
+      "text": "[經]：當此卡被打開為表側時，回復1，+1+1。",
+      "textPending": true
+    },
+    {
+      "id": "催收",
+      "name": "催收",
+      "kind": "move",
+      "cls": "商人",
+      "traits": [
+        "變化"
+      ],
+      "atk": 2,
+      "def": 4,
+      "combo": 5,
+      "expReq": 0,
+      "text": "[發_蓋2]：將對方經驗區最多 2 張表側 [Ex-貸款] 蓋為裏側。",
+      "textPending": true
+    },
+    {
+      "id": "債權轉讓",
+      "name": "債權轉讓",
+      "kind": "move",
+      "cls": "商人",
+      "traits": [
+        "市場"
+      ],
+      "atk": 3,
+      "def": 2,
+      "combo": 7,
+      "expReq": 0,
+      "text": "[發]：可以將我方經驗區 1 張 [Ex-貸款] 以原本的表裏狀態移到對方經驗區最後方。",
+      "textPending": true
+    },
+    {
+      "id": "壓箱寶",
+      "name": "壓箱寶",
+      "kind": "move",
+      "cls": "商人",
+      "traits": [
+        "變化"
+      ],
+      "atk": 2,
+      "def": 4,
+      "combo": 5,
+      "expReq": 0,
+      "text": "[經]：若此卡位於經驗區最後方，+1+1。",
+      "textPending": true
+    },
+    {
+      "id": "調貨",
+      "name": "調貨",
+      "kind": "move",
+      "cls": "商人",
+      "traits": [
+        "市場"
+      ],
+      "atk": 3,
+      "def": 2,
+      "combo": 8,
+      "expReq": 0,
+      "text": "[發]：可以將 1 張表側經驗放到經驗區最前方或最後方。",
+      "textPending": true
+    },
+    {
+      "id": "戰利品",
+      "name": "戰利品",
+      "kind": "move",
+      "cls": "弓箭手",
+      "traits": [
+        "變化"
+      ],
+      "atk": 3,
+      "def": 3,
+      "combo": 3,
+      "expReq": 0,
+      "text": "[頂]：當我方追擊判定成功時，抽1。",
+      "textPending": true
+    },
+    {
+      "id": "閃身射擊",
+      "name": "閃身射擊",
+      "kind": "move",
+      "cls": "弓箭手",
+      "traits": [
+        "攻擊"
+      ],
+      "atk": 2,
+      "def": 4,
+      "combo": 8,
+      "expReq": 0,
+      "text": "[頂]：+0+2X。X＝我方追擊卡疊的張數。",
+      "textPending": true
+    },
+    {
+      "id": "充能箭袋",
+      "name": "充能箭袋",
+      "kind": "equip",
+      "cls": "弓箭手",
+      "traits": [],
+      "atk": 0,
+      "def": 0,
+      "combo": 0,
+      "expReq": 8,
+      "text": "(回合1次)當我方追擊判定成功時，將 1 張 [Ex-迅捷充能] 放入我方增益區。",
+      "slot": "飾品",
+      "textPending": true
+    },
+    {
+      "id": "蓄勢",
+      "name": "蓄勢",
+      "kind": "move",
+      "cls": "弓箭手",
+      "traits": [
+        "變化"
+      ],
+      "atk": 2,
+      "def": 4,
+      "combo": 6,
+      "expReq": 0,
+      "text": "[發]：移除我方所有 [Ex-迅捷充能] 上的持續時間指示物。",
+      "textPending": true
+    },
+    {
+      "id": "連珠箭",
+      "name": "連珠箭",
+      "kind": "move",
+      "cls": "弓箭手",
+      "traits": [
+        "攻擊"
+      ],
+      "atk": 4,
+      "def": 2,
+      "combo": 6,
+      "expReq": 0,
+      "text": "[頂]：若我方招式卡疊有 3 張以上連擊值相同的招式，追擊+1。",
+      "textPending": true
+    },
+    {
+      "id": "獵鷹之眼",
+      "name": "獵鷹之眼",
+      "kind": "move",
+      "cls": "弓箭手",
+      "traits": [
+        "變化"
+      ],
+      "atk": 3,
+      "def": 3,
+      "combo": 3,
+      "expReq": 0,
+      "text": "[頂]：當我方使用【瞄準】將卡放到牌組底時，抽1。",
+      "textPending": true
+    },
+    {
+      "id": "預知射擊",
+      "name": "預知射擊",
+      "kind": "move",
+      "cls": "弓箭手",
+      "traits": [
+        "攻擊"
+      ],
+      "atk": 4,
+      "def": 2,
+      "combo": 7,
+      "expReq": 0,
+      "text": "[頂_蓋1]：當我方使用【瞄準】將招式放到牌組頂時，該卡的追擊判定略過連擊值範圍。",
+      "textPending": true
+    },
+    {
+      "id": "電堡壘",
+      "name": "電堡壘",
+      "kind": "move",
+      "cls": "法師",
+      "traits": [
+        "法術",
+        "電"
+      ],
+      "atk": 1,
+      "def": 6,
+      "combo": 3,
+      "expReq": 0,
+      "text": "[頂]：若我方手牌張數大於對方，+0+3。",
+      "textPending": true
+    },
+    {
+      "id": "靈光",
+      "name": "靈光",
+      "kind": "move",
+      "cls": "法師",
+      "traits": [
+        "法術",
+        "電"
+      ],
+      "atk": 2,
+      "def": 3,
+      "combo": 6,
+      "expReq": 0,
+      "text": "[發_蓋2]：若我方手牌張數大於對方，抽2。",
+      "textPending": true
+    },
+    {
+      "id": "麻痺之觸",
+      "name": "麻痺之觸",
+      "kind": "move",
+      "cls": "法師",
+      "traits": [
+        "法術",
+        "電"
+      ],
+      "atk": 3,
+      "def": 2,
+      "combo": 6,
+      "expReq": 0,
+      "text": "[發_蓋2]：對方選擇 1 張手牌放到牌組底。",
+      "textPending": true
+    },
+    {
+      "id": "燎原",
+      "name": "燎原",
+      "kind": "move",
+      "cls": "法師",
+      "traits": [
+        "法術",
+        "火"
+      ],
+      "atk": 4,
+      "def": 0,
+      "combo": 8,
+      "expReq": 0,
+      "text": "[發_蓋2]：對方直擊X。X＝我方戰鬥區持有「火」特徵的卡片數量。",
+      "textPending": true
+    },
+    {
+      "id": "火焰印記",
+      "name": "火焰印記",
+      "kind": "move",
+      "cls": "法師",
+      "traits": [
+        "印記",
+        "火"
+      ],
+      "atk": 3,
+      "def": 3,
+      "combo": 1,
+      "expReq": 0,
+      "text": "[先]：此回合我方使對方直擊的效果中，直擊數值大於 0 時 +1。",
+      "textPending": true
+    },
+    {
+      "id": "火花",
+      "name": "火花",
+      "kind": "move",
+      "cls": "法師",
+      "traits": [
+        "法術",
+        "火"
+      ],
+      "atk": 2,
+      "def": 3,
+      "combo": 7,
+      "expReq": 0,
+      "text": "[發_蓋1]：對方直擊1。",
+      "textPending": true
+    },
+    {
+      "id": "碎冰",
+      "name": "碎冰",
+      "kind": "move",
+      "cls": "法師",
+      "traits": [
+        "法術",
+        "冰"
+      ],
+      "atk": 2,
+      "def": 4,
+      "combo": 9,
+      "expReq": 0,
+      "text": "[頂]：+0+X。X＝我方裏側經驗的張數，最大為 4。",
+      "textPending": true
+    },
+    {
+      "id": "寒霜之心",
+      "name": "寒霜之心",
+      "kind": "move",
+      "cls": "法師",
+      "traits": [
+        "法術",
+        "冰"
+      ],
+      "atk": 2,
+      "def": 5,
+      "combo": 4,
+      "expReq": 0,
+      "text": "(回合1次)[經]：當我方捨棄裏側經驗時，+0+3。",
+      "textPending": true
     }
   ],
   "keywords": [
@@ -1712,10 +2231,10 @@
     }
   ],
   "uidSeq": {
-    "A": 106,
+    "A": 137,
     "B": 0,
     "C": 7,
-    "E": 17,
+    "E": 20,
     "K": 41,
     "X": 13
   },
@@ -1822,6 +2341,37 @@
     "A104": "劍舞",
     "A105": "餘燼之怒",
     "A106": "餘燼之怒1",
+    "A107": "斷刃一擊",
+    "A108": "鍛冶師的信",
+    "A109": "灰燼護體",
+    "A110": "點火",
+    "A111": "耐力充能",
+    "A112": "撕裂傷口",
+    "A113": "放血",
+    "A114": "亂舞",
+    "A115": "連環手",
+    "A116": "噴火陷阱",
+    "A117": "盤點",
+    "A118": "回籠資金",
+    "A119": "週年慶",
+    "A120": "催收",
+    "A121": "債權轉讓",
+    "A122": "壓箱寶",
+    "A123": "調貨",
+    "A124": "戰利品",
+    "A125": "閃身射擊",
+    "A126": "蓄勢",
+    "A127": "連珠箭",
+    "A128": "獵鷹之眼",
+    "A129": "預知射擊",
+    "A130": "電堡壘",
+    "A131": "靈光",
+    "A132": "麻痺之觸",
+    "A133": "燎原",
+    "A134": "火焰印記",
+    "A135": "火花",
+    "A136": "碎冰",
+    "A137": "寒霜之心",
     "C1": "勇者",
     "C2": "刺客",
     "C3": "商人",
@@ -1846,6 +2396,9 @@
     "E15": "冰與火之歌",
     "E16": "怒氣收集者",
     "E17": "妖刀",
+    "E18": "斷鋼劍",
+    "E19": "蹤眼",
+    "E20": "充能箭袋",
     "K1": "先",
     "K2": "追",
     "K3": "發",
@@ -1901,5 +2454,5 @@
     "X12": "Ex-先手優勢",
     "X13": "Ex-元素之章"
   },
-  "cloudPublication": "c573b6fd0231e470402d8c0aa820cd1fa985f7b693fbe3c789cd749dde2a8abb-1054"
+  "cloudPublication": "8d3ca0d3c1258b41815a1211696ceb130d734340a9ea23464b83ba836c6456f5-1100"
 }

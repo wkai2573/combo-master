@@ -1,4 +1,4 @@
-import { defineSource, type EffectSource } from '../effectKit';
+import { defineSource, lasting, slot, type Ctx, type EffectSource } from '../effectKit';
 import { faceUpExp } from '../cost';
 import { directHit, discardCards, drawByEffect, query } from '../effects';
 import { isExCardId } from '../../data/exCards';
@@ -26,12 +26,12 @@ export const 冰與雷之曲 = elementalTrinket('冰與雷之曲', ['冰', '電'
   yield* drawByEffect(g, p, 1);
 });
 const 火與雷之樂 = elementalTrinket('火與雷之樂', ['火', '電'], '對方直擊 1，抽 1', function* (g, p) {
-  yield* directHit(g, other(p), 1);
+  yield* directHit(g, p, other(p), 1);
   yield* drawByEffect(g, p, 1);
 });
 const 冰與火之歌 = elementalTrinket('冰與火之歌', ['冰', '火'], '回復 1，對方直擊 1', function* (g, p) {
   recover(g, p, 1);
-  yield* directHit(g, other(p), 1);
+  yield* directHit(g, p, other(p), 1);
 });
 
 // 火球（法師）：[發_蓋3] 對方直擊 2
@@ -41,7 +41,7 @@ export const 火球 = defineSource({
   on: {
     onPlay: (c) => c.effect(
       { label: '【火球】對方直擊 2（蓋3）', cost: { cover: 3 } },
-      () => directHit(c.g, other(c.p), 2),
+      () => directHit(c.g, c.p, other(c.p), 2),
     ),
   },
 });
@@ -54,7 +54,7 @@ export const Explosion = defineSource({
   on: {
     onOpen: (c) => c.effect({ label: '【Explosion!】對方直擊 4，我方收招，跳過下個回合的抽牌階段（怒10）', cost: { rage: 10 } }, function* () {
       const { g, p } = c;
-      yield* directHit(g, other(p), 4);
+      yield* directHit(g, p, other(p), 4);
       g.state.passed[p] = true;
       g.state.drawSkips[p] = true;
       log(g, `【Explosion!】${pname(g, p)} 收招，並跳過下個回合的抽牌階段`);
@@ -194,7 +194,7 @@ const Ex元素之章 = defineSource({
           if (cover === 0) activate(g, p, c.self!);
           recover(g, p, 1);
           yield* drawByEffect(g, p, 1);
-          yield* directHit(g, other(p), 1);
+          yield* directHit(g, p, other(p), 1);
         },
       );
     },
@@ -346,7 +346,93 @@ export const Ex朱雀 = exBeast('Ex-朱雀', {
 });
 export const Ex青龍 = exBeast('Ex-青龍', { ask: { breakCapacityBonus: () => 1 } });
 
+const 手牌較多 = (c: Ctx) => Z(c.g, c.p, 'hand').length > Z(c.g, other(c.p), 'hand').length;
+const 電堡壘 = defineSource({
+  id: '電堡壘',
+  at: 'moves',
+  ask: { flatDef: (c) => isMoveStackTop(c.g, c.self) && 手牌較多(c) ? 3 : 0 },
+});
+
+const 靈光 = defineSource({
+  id: '靈光',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【靈光】抽 2（蓋2）', cost: { cover: 2 }, when: () => 手牌較多(c) },
+      function* () { yield* drawByEffect(c.g, c.p, 2); }),
+  },
+});
+
+const 麻痺之觸 = defineSource({
+  id: '麻痺之觸',
+  at: 'moves',
+  on: {
+    onPlay: (c) => {
+      const foe = other(c.p);
+      const hand = () => Z(c.g, foe, 'hand');
+      return c.effect({ label: '【麻痺之觸】對方將 1 張手牌放到牌組底（蓋2）', cost: { cover: 2 }, when: () => hand().length > 0 }, function* () {
+        const [card] = yield* chooseCards(c.g, foe, '【麻痺之觸】選擇 1 張手牌放到牌組底', hand(), 1, 1);
+        if (!card || !hand().includes(card)) return;
+        move(c.g, card, 'deck');
+        log(c.g, `【麻痺之觸】${pname(c.g, foe)} 將 1 張手牌放到牌組底`);
+      });
+    },
+  },
+});
+
+const 燎原 = defineSource({
+  id: '燎原',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【燎原】對方依我方戰鬥區的火卡張數直擊（蓋2）', cost: { cover: 2 } }, () =>
+      directHit(c.g, c.p, other(c.p), combatZone(c.g, c.p).filter((card) => data(card).traits.includes('火')).length)),
+  },
+});
+
+const 火焰印記狀態 = slot('火焰印記', () => ({ bonus: 0 }));
+const 火焰印記 = defineSource({
+  id: '火焰印記',
+  at: 'moves',
+  on: {
+    onOpen: (c) => c.effect({ label: '【火焰印記】本回合我方對對方的直擊 +1', mandatory: true }, () => {
+      activate(c.g, c.p, c.self!);
+      火焰印記狀態.of(c.g, c.p).bonus++;
+      log(c.g, '【火焰印記】本回合我方對對方的直擊 +1');
+    }),
+  },
+  ask: { directHitBonus: lasting((c) => 火焰印記狀態.read(c.g, c.p).bonus) },
+});
+
+const 火花 = defineSource({
+  id: '火花',
+  at: 'moves',
+  on: {
+    onPlay: (c) => c.effect({ label: '【火花】對方直擊 1（蓋1）', cost: { cover: 1 } },
+      () => directHit(c.g, c.p, other(c.p), 1)),
+  },
+});
+
+const 碎冰 = defineSource({
+  id: '碎冰',
+  at: 'moves',
+  ask: { flatDef: (c) => isMoveStackTop(c.g, c.self) ? Math.min(4, Z(c.g, c.p, 'exp').filter((card) => card.covered).length) : 0 },
+});
+
+const 寒霜之心狀態 = slot('寒霜之心', () => new Set<number>());
+const 寒霜之心 = defineSource({
+  id: '寒霜之心',
+  at: 'exp',
+  on: {
+    afterCoveredExpDiscard: (c) => c.effect({ label: '【寒霜之心】本回合 +0+3', mandatory: true, when: () => !寒霜之心狀態.read(c.g, c.p).has(c.self!.uid) }, () => {
+      activate(c.g, c.p, c.self!);
+      寒霜之心狀態.of(c.g, c.p).add(c.self!.uid);
+      log(c.g, '【寒霜之心】本回合 +0+3');
+    }),
+  },
+  ask: { flatDef: lasting((c) => 3 * 寒霜之心狀態.read(c.g, c.p).size) },
+});
+
 export const MAGE_SOURCES = [
   冰與雷之曲, 火與雷之樂, 冰與火之歌, 元素之章, Ex元素之章, 火球, Explosion, 冰霜護甲, 電弧, 力量爆破, 整理魔導書, 閃電新星, 冰茅,
   聖獸白虎, 聖獸玄武, 聖獸朱雀, 聖獸青龍, Ex白虎, Ex玄武, Ex朱雀, Ex青龍, 四方聖杖, 元素法典, 法師,
+  電堡壘, 靈光, 麻痺之觸, 燎原, 火焰印記, 火花, 碎冰, 寒霜之心,
 ];

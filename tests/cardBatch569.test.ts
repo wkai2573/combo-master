@@ -35,7 +35,7 @@ describe('第 569 版新卡', () => {
 
   it('毒素因直擊或怒氣費用進入棄牌區也會施加中毒', () => {
     const g = scenario({ phase: '回合開始', singlePhase: true, p0: { deck: ['毒素', '黑桃9'], rage: ['毒素'] }, p1: {} });
-    drive(directHit(g, 0, 1));
+    drive(directHit(g, 0, 0, 1));
     drive(pay(g, 0, { rage: 1 }));
     expect(names(g, 0, 'discard')).toEqual(['毒素', '毒素']);
     expect(names(g, 1, 'exp')).toEqual(['Ex-中毒', 'Ex-中毒']);

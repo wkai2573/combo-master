@@ -1,7 +1,7 @@
 import { isExCardId, type ExZone } from '../data/exCards';
 import { judgeTop } from './combat';
 import { canPay, optionalPay } from './cost';
-import { awakened, confirm, discard, draw, log, order, pname, takeDamage, Z, type GameCtx, type Gen } from './ops';
+import { awakened, confirm, data, discard, draw, log, order, pname, sortExperience, takeDamage, toExp, Z, type GameCtx, type Gen } from './ops';
 import {
   EVENT_TITLES, NO_MOVE_RULES, SUBJECTS,
   type Ctx, type EffectSource, type EventKey, type FireArgList, type FireArgs, type MoveRules, type Offer, type Place,
@@ -22,7 +22,7 @@ import { triggerWindow, type WindowEffect } from './window';
 
 // ───────────────────────── 處理器的共通欄位 ─────────────────────────
 
-export function makeCtx(g: GameCtx, p: PlayerId, self: CardInst | null, here: () => boolean): Ctx {
+export function makeCtx(g: GameCtx, p: PlayerId, self: CardInst | null, here: () => boolean, after?: () => Gen): Ctx {
   return {
     g, p, self, here,
     judgeTop: () => judgeTop(g, p),
@@ -43,6 +43,7 @@ export function makeCtx(g: GameCtx, p: PlayerId, self: CardInst | null, here: ()
           }
           const r = body();
           if (r) yield* r;
+          if (after) yield* after();
         },
       };
     },
@@ -85,6 +86,7 @@ const FOLD: { [K in QueryKey]: Fold<K> } = {
   pursuitBonus: sum,
   coverReturnedPursuit: any,
   directHitToRage: any,
+  directHitBonus: sum,
   firstPriority: sum,
   blockOwnMove: any,
   blockFoeMove: any,
@@ -169,13 +171,17 @@ export function createEffects(sources: readonly EffectSource[]): Effects {
 
   function gather(g: GameCtx, p: PlayerId, key: EventKey, arg: unknown): WindowEffect[] {
     const out: WindowEffect[] = [];
+    const watchesTrap = key !== 'afterTrapEffect' && listeners('on', 'afterTrapEffect').length > 0;
     const add = (o: Offer) => {
       if (!o) return;
       if (Array.isArray(o)) out.push(...(o as WindowEffect[]));
       else out.push(o as WindowEffect);
     };
-    const call = (run: AnyFn, self: CardInst | null, here: () => boolean, extra: object) =>
-      add((run as (c: object) => Offer)({ ...makeCtx(g, p, self, here), ...extra }));
+    const call = (run: AnyFn, self: CardInst | null, here: () => boolean, extra: object) => {
+      const after = watchesTrap && self && data(self).traits.includes('陷阱')
+        ? () => fire(g, p, 'afterTrapEffect') : undefined;
+      add((run as (c: object) => Offer)({ ...makeCtx(g, p, self, here, after), ...extra }));
+    };
 
     const subjectsOf = SUBJECTS[key] as ((a: unknown) => CardInst[]) | undefined;
     if (subjectsOf) {
@@ -264,8 +270,10 @@ export const fireEach: Effects['fireEach'] = (g, key, ...arg) => effects().fireE
 /** 結算一次捨棄動作。同時進入棄牌區的卡共用一個窗口，離場時移除遊戲的 Ex 卡不算。 */
 export function* discardCards(g: GameCtx, cards: readonly CardInst[]): Gen {
   const moved = cards.filter((card) => card.zone !== 'discard');
+  const coveredOwners = new Set(moved.filter((card) => card.zone === 'exp' && card.covered).map((card) => card.owner));
   for (const card of moved) discard(g, card);
   yield* fireDiscarded(g, moved);
+  for (const p of order(g)) if (coveredOwners.has(p)) yield* fire(g, p, 'afterCoveredExpDiscard');
 }
 
 export function* fireDiscarded(g: GameCtx, cards: readonly CardInst[]): Gen {
@@ -275,8 +283,29 @@ export function* fireDiscarded(g: GameCtx, cards: readonly CardInst[]): Gen {
   }
 }
 
-/** 直擊X：把牌組上方 X 張卡移入棄牌區（不經過防禦）。 */
-export function* directHit(g: GameCtx, p: PlayerId, n: number): Gen {
+/** 一次打開多張裏側經驗，讓被打開的牌在同一個窗口依序結算。 */
+export function* openExperience(g: GameCtx, p: PlayerId, cards: readonly CardInst[], reason: string): Gen {
+  const exp = Z(g, p, 'exp');
+  const opened = cards.filter((card) => card.covered && exp.includes(card));
+  for (const card of opened) card.covered = false;
+  sortExperience(exp);
+  log(g, `【${reason}】${pname(g, p)} 翻開 ${opened.length} 張裏側經驗`);
+  if (opened.length) yield* fire(g, p, 'onExpOpened', { cards: opened });
+}
+
+/** 將裝備放入經驗區並結算該卡的離場效果。 */
+export function* gearToExperience(g: GameCtx, card: CardInst): Gen {
+  if (card.zone !== 'gear') return;
+  toExp(g, card);
+  if (Z(g, card.owner, 'exp').includes(card)) {
+    yield* fire(g, card.owner, 'onGearToExp', { card });
+  }
+}
+
+/** 直擊X：把受擊方牌組上方 X 張卡移入棄牌區（不經過防禦）。 */
+export function* directHit(g: GameCtx, source: PlayerId, p: PlayerId, n: number): Gen {
+  if (n <= 0) return;
+  if (source !== p) n += query(g, source, 'directHitBonus');
   if (query(g, p, 'directHitToRage')) {
     const moved = takeDamage(g, p, n);
     if (moved > 0) log(g, `${pname(g, p)} 受到直擊 ${moved}（牌組上方改放入怒氣區）`);

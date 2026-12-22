@@ -44,11 +44,17 @@ export interface Events {
   afterPursuitFail: { flipExtra: () => Gen<boolean> };
   /** 追擊判定成功、該卡成為追擊卡之後；角色與常駐效果用它，卡自己的 [追] 效果用主體型的 onPursuitCard */
   onPursuitSuccess: { card: CardInst };
+  onAimBottom: { card: CardInst };
+  onAimTop: { card: CardInst; guarantee: () => void };
+  afterTrapEffect: Record<never, never>;
+  afterCoveredExpDiscard: Record<never, never>;
   /** 主體型：只問主體那張卡自己的條目，不看它所在的區域 */
   onOpen: { card: CardInst };
   onPlay: { card: CardInst };
   onPursuitCard: { card: CardInst };
   onCovered: { card: CardInst };
+  onExpOpened: { card: CardInst };
+  onGearToExp: { card: CardInst };
   onDiscarded: { card: CardInst };
   onPoisonFoe: { count: number };
   beforeMyPlay: { card: CardInst };
@@ -60,7 +66,7 @@ export interface Events {
 export type EventKey = keyof Events;
 
 /** 呼叫 fire 時傳入的參數。主體型時機傳主體；被蓋成裏側一次可能有多張 */
-export type FireArgs = { [K in EventKey]: K extends 'onCovered' | 'onDiscarded' ? { cards: CardInst[] } : Events[K] };
+export type FireArgs = { [K in EventKey]: K extends 'onCovered' | 'onDiscarded' | 'onExpOpened' ? { cards: CardInst[] } : Events[K] };
 export type FireArgList<K extends EventKey> = Record<never, never> extends FireArgs[K] ? [arg?: FireArgs[K]] : [arg: FireArgs[K]];
 
 /** 觸發窗口的標題；只有同一窗口有兩個以上可發動的效果時，玩家才看得到 */
@@ -82,7 +88,13 @@ export const EVENT_TITLES: Record<EventKey, string> = {
   onPlay: '打出時',
   onPursuitCard: '成為追擊卡時',
   onPursuitSuccess: '追擊成功時',
+  onAimBottom: '瞄準放到牌組底時',
+  onAimTop: '瞄準放到牌組頂時',
+  afterTrapEffect: '陷阱效果處理後',
+  afterCoveredExpDiscard: '捨棄裏側經驗後',
   onCovered: '被蓋成裏側',
+  onExpOpened: '被打開為表側',
+  onGearToExp: '從裝備區進入經驗區時',
   onDiscarded: '進入棄牌區',
   onPoisonFoe: '對方因我方效果獲得中毒',
   beforeMyPlay: '我方出招時',
@@ -96,6 +108,8 @@ export const SUBJECTS: { [K in EventKey]?: (arg: FireArgs[K]) => CardInst[] } = 
   onPlay: (a) => [a.card],
   onPursuitCard: (a) => [a.card],
   onCovered: (a) => a.cards,
+  onExpOpened: (a) => a.cards,
+  onGearToExp: (a) => [a.card],
   onDiscarded: (a) => a.cards,
 };
 
@@ -115,6 +129,7 @@ export interface Queries {
   pursuitBonus: number;
   coverReturnedPursuit: boolean;
   directHitToRage: boolean;
+  directHitBonus: number;
   firstPriority: number;
   blockOwnMove: boolean;
   blockFoeMove: boolean;
@@ -146,6 +161,7 @@ export interface QueryArgs {
   pursuitBonus: [];
   coverReturnedPursuit: [];
   directHitToRage: [];
+  directHitBonus: [];
   firstPriority: [];
   blockOwnMove: [card: CardInst];
   blockFoeMove: [card: CardInst];

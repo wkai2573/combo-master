@@ -48,7 +48,6 @@ export function parseCardLine(raw: string): CardLine {
   line.bracket = head[2] ?? '';
   let rest = raw.slice(line.count.length + line.bracket.length);
 
-  if (line.count && !line.bracket) line.errors.push('(回合X次) 後面要接 [標籤或費用]：');
   if (line.bracket) {
     const parts = line.bracket.slice(1, -2).split('_');
     let seenCost = false;
@@ -76,6 +75,7 @@ export function parseCardLine(raw: string): CardLine {
 
   // 條件：有時機時以「且」開頭，沒有時機時以「若」開頭，後面接逗號
   const hasTiming = line.timing !== '';
+  if (line.count && !line.bracket && !hasTiming) line.errors.push('(回合X次) 後面要接 [標籤或費用]：或時機');
   if (rest.startsWith(hasTiming ? '且' : '若')) {
     const [clause, after] = takeClause(rest);
     line.condition = clause;

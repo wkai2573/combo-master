@@ -21,6 +21,18 @@ export const CHANGE_TYPE_LABEL: Record<ChangeType, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.106.0',
+    date: '2026-12-22',
+    items: [
+      { type: 'add', text: '劍士開放斷刃一擊、鍛冶師的信、斷鋼劍、灰燼護體、點火、耐力充能。' },
+      { type: 'add', text: '盜賊開放撕裂傷口、放血、亂舞、連環手、噴火陷阱、蹤眼。' },
+      { type: 'add', text: '商人開放盤點、回籠資金、週年慶、催收、債權轉讓、壓箱寶、調貨。' },
+      { type: 'add', text: '弓箭手開放戰利品、閃身射擊、充能箭袋、蓄勢、連珠箭、獵鷹之眼、預知射擊。' },
+      { type: 'add', text: '法師開放電堡壘、靈光、麻痺之觸、燎原、火焰印記、火花、碎冰、寒霜之心。' },
+      { type: 'change', text: '精簡追擊戰衣的效果文字。' },
+    ],
+  },
+  {
     version: '0.105.0',
     date: '2026-12-17',
     items: [
